@@ -30,5 +30,3 @@ access_purchase_request_allocation_manager,purchase.request.allocation,purchase.
 access_purchase_request_allocation_user,purchase.request.allocation,purchase.request.allocation,base.group_user,cru,
 access_purchase_request_line_make_purchase_order,purchase.request.line.make.purchase.order,purchase.request.line.make.purchase.order,purchase.group_purchase_user,cru,
 access_purchase_request_line_make_purchase_order_item,access_purchase_request_line_make_purchase_order_item,purchase.request.line.make.purchase.order.item,purchase.group_purchase_user,crud,
-purchase_request_head_manager_rule,Purchase Request Head Manager,purchase.request,purchase_request.group_purchase_request_head_manager,crud,"['|',('requested_by','=',user.id),('requested_by.employee_ids.coach_id.user_id','in',[user.id])]"
-purchase_request_line_head_manager_rule,Purchase Request Line Head Manager,purchase.request.line,purchase_request.group_purchase_request_head_manager,crud,"['|',('request_id.requested_by','=',user.id),('request_id.requested_by.employee_ids.coach_id.user_id','in',[user.id])]"

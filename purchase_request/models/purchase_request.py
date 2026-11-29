@@ -82,7 +82,7 @@ class PurchaseRequest(models.Model):
         tracking=True,
         domain=lambda self: [
             (
-                "groups_id",
+                "group_ids",
                 "in",
                 self.env.ref("purchase_request.group_purchase_request_manager").id,
             )

@@ -320,7 +320,7 @@
                 <field name="requested_by" />
                 <field name="assigned_to" />
                 <field name="picking_type_id" />
-                <group expand="0" string="Group By...">
+                <group>
                     <filter
                         name="requested_by"
                         string="Requested by"
