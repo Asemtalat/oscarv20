@@ -18,7 +18,7 @@ Long description of module's purpose
     'version': '20.0.0.1',
 
     # any module necessary for this one to work correctly
-    'depends': ['base','stock','purchase'],
+    'depends': ['base','stock','purchase', 'oh_employee_documents_expiry'],
 
     # always loaded
     'data': [
