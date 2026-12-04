@@ -14,7 +14,7 @@ class CustomerContractReportLine(models.TransientModel):
     contract_id = fields.Many2one('customer.contract', string='العقد', readonly=True)
     contract_line_id = fields.Many2one('customer.contract.line', string='سطر العقد', readonly=True)
     term_id = fields.Many2one('customer.contract.term', string='البند', readonly=True)
-    category = fields.Selection(related='term_id.category', string='التصنيف', readonly=True)
+    category_id = fields.Many2one(related='term_id.category_id', string='التصنيف', readonly=True)
     application_method = fields.Selection(related='contract_line_id.application_method', string='طريقة التطبيق', readonly=True)
     expected_amount = fields.Monetary(string='المتوقع حسب العقد', currency_field='currency_id', readonly=True)
     actual_amount = fields.Monetary(string='المسجل فعلاً', currency_field='currency_id', readonly=True)

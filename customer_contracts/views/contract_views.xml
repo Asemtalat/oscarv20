@@ -125,7 +125,6 @@
                         <h1>
                             <field name="name" readonly="1"/>
                         </h1>
-                        <field name="contract_title" placeholder="وصف العقد (مثال: عقد توريد 2027)..." readonly="not can_edit_contract"/>
                     </div>
 
                     <group>
@@ -149,10 +148,6 @@
                             <field name="pricelist_id" readonly="not can_edit_contract"/>
                             <field name="user_id" widget="many2one_avatar_user" readonly="not can_edit_contract"/>
                             <field name="annual_target" readonly="not can_edit_contract"/>
-                            <field name="analytic_distribution"
-                                   widget="analytic_distribution"
-                                   groups="analytic.group_analytic_accounting"
-                                   readonly="not can_edit_contract"/>
                         </group>
                     </group>
 
@@ -183,21 +178,21 @@
                                            required="value_type == 'fixed'"/>
                                     <field name="date_from"/>
                                     <field name="date_to"/>
-                                    <field name="category" optional="show"/>
-                                    <field name="application_method" optional="show"/>
-                                    <field name="frequency" optional="show"/>
+                                    <field name="category_id" optional="show"/>
+                                    <field name="applied_amount" string="قيمتها" sum="الإجمالي المطبّق"/>
+                                    <field name="notes" optional="show"/>
+                                    <field name="application_method" optional="hide"/>
+                                    <field name="frequency" optional="hide"/>
                                     <field name="is_target_based" optional="hide"/>
                                     <field name="target_amount" invisible="not is_target_based" optional="hide"/>
                                     <field name="subject_to_vat_14" optional="hide"/>
-                                    <field name="account_id" optional="show"/>
+                                    <field name="account_id" optional="hide"/>
                                     <field name="analytic_distribution"
                                            widget="analytic_distribution"
                                            groups="analytic.group_analytic_accounting"
                                            optional="hide"/>
-                                    <field name="applied_amount" string="قيمتها (المطبّق)" sum="الإجمالي المطبّق"/>
-                                    <field name="remaining_amount" optional="show" sum="المتبقي"/>
+                                    <field name="remaining_amount" optional="hide" sum="المتبقي"/>
                                     <field name="source_reference" optional="hide"/>
-                                    <field name="notes" optional="show"/>
                                 </list>
                             </field>
                         </page>

@@ -9,12 +9,8 @@
                 <field name="code" optional="show"/>
                 <field name="name"/>
                 <field name="calculation_basis"/>
-                <field name="category"/>
+                <field name="category_id"/>
                 <field name="calculation_method"/>
-                <field name="application_method"/>
-                <field name="default_frequency" optional="show"/>
-                <field name="is_target_based" optional="hide"/>
-                <field name="subject_to_vat_14" optional="show"/>
                 <field name="account_id"/>
                 <field name="analytic_distribution" widget="analytic_distribution" groups="analytic.group_analytic_accounting" optional="hide"/>
                 <field name="active" widget="boolean_toggle" optional="hide"/>
@@ -39,19 +35,13 @@
                         <group string="بيانات البند والتصنيف">
                             <field name="code"/>
                             <field name="sequence"/>
-                            <field name="category"/>
+                            <field name="category_id"/>
                             <field name="calculation_basis"/>
                             <field name="calculation_method"/>
-                            <field name="application_method"/>
-                            <field name="default_frequency"/>
                         </group>
-                        <group string="الحسابات والضرائب">
+                        <group string="الحساب المحاسبي والإعدادات">
                             <field name="account_id"/>
-                            <field name="analytic_distribution" widget="analytic_distribution" groups="analytic.group_analytic_accounting"/>
-                            <field name="is_target_based"/>
-                            <field name="subject_to_vat_14"/>
-                            <field name="vat_tax_id" invisible="not subject_to_vat_14"/>
-                            <field name="is_withholding_1"/>
+                            <field name="analytic_distribution" widget="analytic_distribution" groups="analytic.group_analytic_accounting" optional="hide"/>
                             <field name="company_id" groups="base.group_multi_company"/>
                             <field name="active"/>
                         </group>
@@ -72,18 +62,16 @@
             <search string="بحث في بنود العقود">
                 <field name="name"/>
                 <field name="code"/>
-                <field name="category"/>
-                <field name="application_method"/>
+                <field name="category_id"/>
+                <field name="calculation_basis"/>
+                <field name="calculation_method"/>
                 <field name="account_id"/>
                 <filter name="active_terms" string="نشط" domain="[('active', '=', True)]"/>
                 <filter name="archived_terms" string="مؤرشف" domain="[('active', '=', False)]"/>
-                <separator/>
-                <filter name="vat_14" string="يخضع لـ 14%" domain="[('subject_to_vat_14', '=', True)]"/>
-                <filter name="target_based" string="مرتبط بالتارجت" domain="[('is_target_based', '=', True)]"/>
                 <group>
-                    <filter name="group_category" string="التصنيف" domain="[]" context="{'group_by': 'category'}"/>
-                    <filter name="group_application_method" string="طريقة التطبيق" domain="[]" context="{'group_by': 'application_method'}"/>
-                    <filter name="group_frequency" string="التكرار" domain="[]" context="{'group_by': 'default_frequency'}"/>
+                    <filter name="group_category" string="التصنيف" domain="[]" context="{'group_by': 'category_id'}"/>
+                    <filter name="group_basis" string="أساس الحساب" domain="[]" context="{'group_by': 'calculation_basis'}"/>
+                    <filter name="group_method" string="طريقة الحساب" domain="[]" context="{'group_by': 'calculation_method'}"/>
                 </group>
             </search>
         </field>
@@ -94,6 +82,64 @@
         <field name="res_model">customer.contract.term</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="view_customer_contract_term_search"/>
+    </record>
+
+    <record id="view_customer_contract_term_category_list" model="ir.ui.view">
+        <field name="name">customer.contract.term.category.list</field>
+        <field name="model">customer.contract.term.category</field>
+        <field name="arch" type="xml">
+            <list string="تصنيفات بنود العقود" editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="code" optional="show"/>
+                <field name="name"/>
+                <field name="description" optional="show"/>
+                <field name="active" widget="boolean_toggle" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_customer_contract_term_category_form" model="ir.ui.view">
+        <field name="name">customer.contract.term.category.form</field>
+        <field name="model">customer.contract.term.category</field>
+        <field name="arch" type="xml">
+            <form string="تصنيف بند عقد">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="code"/>
+                        </group>
+                        <group>
+                            <field name="sequence"/>
+                            <field name="active"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="description" placeholder="ملاحظات التصنيف..."/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_customer_contract_term_category_search" model="ir.ui.view">
+        <field name="name">customer.contract.term.category.search</field>
+        <field name="model">customer.contract.term.category</field>
+        <field name="arch" type="xml">
+            <search string="بحث في تصنيفات البنود">
+                <field name="name"/>
+                <field name="code"/>
+                <filter name="active_categories" string="نشط" domain="[('active', '=', True)]"/>
+                <filter name="archived_categories" string="مؤرشف" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_customer_contract_term_category" model="ir.actions.act_window">
+        <field name="name">تصنيفات بنود العقود</field>
+        <field name="res_model">customer.contract.term.category</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_customer_contract_term_category_search"/>
     </record>
 </odoo>
 

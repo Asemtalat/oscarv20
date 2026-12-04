@@ -46,7 +46,7 @@
                                     <field name="partner_id"/>
                                     <field name="contract_id"/>
                                     <field name="term_id"/>
-                                    <field name="category"/>
+                                    <field name="category_id"/>
                                     <field name="application_method"/>
                                     <field name="expected_amount" sum="الإجمالي المتوقع"/>
                                     <field name="actual_amount" sum="الإجمالي الفعلي"/>

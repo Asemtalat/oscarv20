@@ -50,6 +50,12 @@
               parent="menu_customer_contracts_root"
               sequence="30"/>
 
+    <menuitem id="menu_customer_contract_term_categories"
+              name="تصنيفات بنود العقود"
+              parent="menu_customer_contracts_config"
+              action="action_customer_contract_term_category"
+              sequence="5"/>
+
     <menuitem id="menu_customer_contract_terms_master"
               name="بنود العقود الأساسية (Master)"
               parent="menu_customer_contracts_config"

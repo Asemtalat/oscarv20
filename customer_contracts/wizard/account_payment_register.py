@@ -130,8 +130,9 @@ class AccountPaymentRegister(models.TransientModel):
         Contract = self.env['customer.contract']
         for wizard in self:
             if wizard.partner_id and wizard.payment_type == 'inbound':
+                partner_ids = list({wizard.partner_id.commercial_partner_id.id, wizard.partner_id.id})
                 wizard.available_contract_ids = Contract.search([
-                    ('partner_id', '=', wizard.partner_id.commercial_partner_id.id),
+                    ('partner_id', 'in', partner_ids),
                     ('company_id', '=', wizard.company_id.id),
                     ('state', '=', 'running'),
                 ], order='date_start desc, id desc')
@@ -151,7 +152,7 @@ class AccountPaymentRegister(models.TransientModel):
                 continue
             branches = wizard.line_ids.move_id.partner_shipping_id
             branch = branches[:1] if len(branches) == 1 else False
-            wizard.contract_id = Contract._find_active_contract(
+            wizard.contract_id = Contract._find_running_contract(
                 partner=wizard.partner_id,
                 company=wizard.company_id,
                 target_date=wizard.payment_date or fields.Date.context_today(wizard),
@@ -172,13 +173,7 @@ class AccountPaymentRegister(models.TransientModel):
                 wizard.contract_discount_line_ids = [Command.clear()]
                 continue
             pay_date = wizard.payment_date or fields.Date.context_today(wizard)
-            eligible = wizard.contract_id.line_ids.filtered(
-                lambda l: (
-                    l.application_method in ('on_collection', 'withholding_tax')
-                    and (not l.date_from or l.date_from <= pay_date)
-                    and (not l.date_to or l.date_to >= pay_date)
-                )
-            )
+            eligible = wizard.contract_id._get_collection_discount_lines(pay_date)
             base_amt = wizard._get_contract_base_amount()
             wht_account = wizard.company_id.contract_wht_account_id
             cmds = [Command.clear()]

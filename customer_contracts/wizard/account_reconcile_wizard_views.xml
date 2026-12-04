@@ -10,6 +10,8 @@
                 <field name="use_contract_terms" invisible="1"/>
                 <field name="contract_fully_covered" invisible="1"/>
                 <field name="contract_has_over_limit" invisible="1"/>
+                <field name="contract_out_of_period_warning" invisible="1"/>
+                <field name="contract_no_collection_lines" invisible="1"/>
                 <field name="available_contract_ids" invisible="1"/>
                 <field name="contract_partner_id" invisible="1"/>
                 <div class="o_customer_contracts_reco_mode_bar" invisible="not has_active_contract">
@@ -29,6 +31,12 @@
 
                     <div class="alert alert-warning py-2 mb-2" role="alert" invisible="not contract_has_over_limit">
                         تنبيه: أحد البنود الثابتة المختارة سيتجاوز إجمالي قيمته المحددة في العقد.
+                    </div>
+                    <div class="alert alert-info py-2 mb-2" role="alert" invisible="not contract_out_of_period_warning">
+                        ملاحظة: تاريخ التسوية خارج فترة العقد المحددة، وتم عرض بنود التحصيل الخاصة بالعقد تلقائياً.
+                    </div>
+                    <div class="alert alert-info py-2 mb-2" role="alert" invisible="not contract_no_collection_lines">
+                        لا توجد بنود خصم عند التحصيل أو ضريبة خصم مسجلة على هذا العقد (بنود العقد الحالية مطبقة على الفواتير أو بإشعارات دورية).
                     </div>
 
                     <group col="3">

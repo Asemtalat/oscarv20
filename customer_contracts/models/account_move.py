@@ -10,6 +10,7 @@ class AccountMove(models.Model):
         compute='_compute_contract_id',
         store=True,
         readonly=False,
+        precompute=True,
         check_company=True,
         index='btree_not_null',
         copy=False,
@@ -94,10 +95,12 @@ class AccountMoveLine(models.Model):
         store=True,
         index='btree_not_null',
     )
-    contract_category = fields.Selection(
-        related='contract_term_id.category',
+    contract_category_id = fields.Many2one(
+        comodel_name='customer.contract.term.category',
+        related='contract_term_id.category_id',
         string='تصنيف البند',
         store=True,
+        index='btree_not_null',
     )
 
     @api.onchange('product_id')

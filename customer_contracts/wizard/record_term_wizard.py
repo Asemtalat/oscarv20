@@ -94,9 +94,6 @@ class CustomerContractRecordTermWizard(models.TransientModel):
             if not wizard.term_id:
                 continue
             term = wizard.term_id
-            wizard.application_method = term.application_method
-            wizard.subject_to_vat_14 = term.subject_to_vat_14
-            wizard.create_credit_note = term.application_method == 'on_occurrence'
             if term.account_id:
                 wizard.account_id = term.account_id
             if term.analytic_distribution:

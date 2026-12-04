@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from odoo import Command
 from odoo.exceptions import AccessError, UserError, ValidationError
@@ -13,6 +13,9 @@ class TestCustomerContracts(AccountTestInvoicingCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.env.user.sudo().write({
+            'group_ids': [Command.link(cls.env.ref('sales_team.group_sale_salesman').id)],
+        })
         cls.partner = cls.env['res.partner'].create({
             'name': 'الهايبر ماركت',
             'is_company': True,
@@ -66,13 +69,26 @@ class TestCustomerContracts(AccountTestInvoicingCommon):
         })
 
     def test_01_master_44_terms_loaded(self):
-        """All 44 master terms from Sheet 2 should exist after module install."""
+        """All 8 default categories and 44 master terms should exist, and custom categories work dynamically."""
+        categories = self.env['customer.contract.term.category'].search([])
+        self.assertGreaterEqual(len(categories), 8)
         terms = self.env['customer.contract.term'].search([('code', '=like', 'TERM-%')])
         self.assertEqual(len(terms), 44)
+        self.assertTrue(all(term.category_id for term in terms))
+
+        custom_cat = self.env['customer.contract.term.category'].create({
+            'name': 'حوافز خاصة مخصصة',
+            'code': 'custom_incentive',
+        })
+        custom_term = self.env['customer.contract.term'].create({
+            'name': 'بند مخصص بتصنيف جديد',
+            'category_id': custom_cat.id,
+        })
+        self.assertEqual(custom_term.category_id, custom_cat)
 
     def test_02_contract_validations_and_branch_overlap(self):
         """Validate dates, rate 0..100, line dates within contract, and no overlapping running contracts."""
-        with self.assertRaises(Exception):
+        with self.cr.savepoint(), self.assertRaises(Exception):
             self.env['customer.contract'].create({
                 'partner_id': self.partner.id,
                 'date_start': date(2027, 6, 1),
@@ -171,7 +187,7 @@ class TestCustomerContracts(AccountTestInvoicingCommon):
         })
         contract.action_activate()
         self.assertEqual(contract.total_invoice_discount_pct, 5.0)
-        self.assertEqual(contract.total_annual_fixed_commitments, 1500.0)
+        self.assertEqual(contract.total_annual_fixed_commitments, 18000.0)
 
         # SO auto discount
         so = self.env['sale.order'].create({
@@ -396,4 +412,173 @@ class TestCustomerContracts(AccountTestInvoicingCommon):
         self.assertEqual(amendment.state, 'draft')
         self.assertEqual(amendment.previous_contract_id, contract)
         self.assertEqual(len(amendment.line_ids), 1)
+
+    def test_06_reports_crons_direct_invoice_security_and_wizard_fallback(self):
+        """Test direct invoice auto-discount, report wizard + QWeb template, expiry/renewal cron, security, and out-of-period wizard fallback."""
+        contract = self.env['customer.contract'].create({
+            'partner_id': self.partner.id,
+            'contract_title': 'عقد التقرير والأمان',
+            'date_start': date(2027, 1, 1),
+            'date_end': date(2027, 12, 31),
+            'auto_renew': True,
+            'line_ids': [
+                Command.create({
+                    'term_id': self.term_invoice_disc.id,
+                    'application_method': 'on_invoice_line',
+                    'value_type': 'percentage',
+                    'rate': 5.0,
+                    'date_from': date(2027, 1, 1),
+                    'date_to': date(2027, 12, 31),
+                }),
+                Command.create({
+                    'term_id': self.term_collection.id,
+                    'application_method': 'on_collection',
+                    'value_type': 'percentage',
+                    'rate': 10.0,
+                    'date_from': date(2027, 1, 1),
+                    'date_to': date(2027, 12, 31),
+                }),
+            ],
+        })
+        contract.action_activate()
+
+        # 1. Direct out_invoice auto-discount on product line
+        inv = self.env['account.move'].create({
+            'move_type': 'out_invoice',
+            'partner_id': self.partner.id,
+            'invoice_date': date(2027, 2, 10),
+            'invoice_line_ids': [
+                Command.create({
+                    'product_id': self.product.id,
+                    'quantity': 2.0,
+                    'price_unit': 1000.0,
+                    'tax_ids': [Command.clear()],
+                }),
+            ],
+        })
+        inv._onchange_contract_apply_line_discounts()
+        self.assertEqual(inv.contract_id, contract)
+        self.assertEqual(inv.invoice_line_ids[0].discount, 5.0)
+        inv.action_post()
+        self.assertEqual(inv.amount_untaxed, 1900.0)
+
+        # 2. Report wizard + QWeb HTML rendering
+        rep_wiz = self.env['customer.contract.report.wizard'].create({
+            'date_from': date(2027, 1, 1),
+            'date_to': date(2027, 12, 31),
+            'contract_id': contract.id,
+        })
+        rep_wiz._compute_report_data()
+        self.assertEqual(rep_wiz.total_gross_sales, 1900.0)
+        self.assertEqual(rep_wiz.total_invoice_discounts, 100.0)
+        html_content, _mime = self.env['ir.actions.report']._render_qweb_html(
+            'customer_contracts.action_report_customer_contract_analysis',
+            [rep_wiz.id],
+        )
+        self.assertIn(contract.name.encode(), html_content)
+        pdf_content, pdf_mime = self.env['ir.actions.report']._render_qweb_pdf(
+            'customer_contracts.action_report_customer_contract_analysis',
+            res_ids=[rep_wiz.id],
+        )
+        self.assertIn(pdf_mime, ('html', 'pdf'))
+        self.assertTrue(pdf_content)
+
+        # 3. Pending terms report action
+        pending_act = self.env['customer.contract.pending.term.report'].action_open_pending_terms()
+        self.assertEqual(pending_act['res_model'], 'customer.contract.pending.term.report')
+
+        # 4. Out-of-period Write-Off wizard fallback (2026 invoice & payment vs 2027 running contract)
+        inv_2026 = self.env['account.move'].create({
+            'move_type': 'out_invoice',
+            'partner_id': self.partner.id,
+            'invoice_date': date(2026, 12, 1),
+            'invoice_line_ids': [
+                Command.create({
+                    'name': 'فاتورة سابقة',
+                    'account_id': self.company_data['default_account_revenue'].id,
+                    'quantity': 1.0,
+                    'price_unit': 12000.0,
+                    'tax_ids': [Command.clear()],
+                }),
+            ],
+        })
+        inv_2026.action_post()
+        pay_2026 = self.env['account.move'].create({
+            'move_type': 'entry',
+            'journal_id': self.company_data['default_journal_misc'].id,
+            'date': date(2026, 12, 1),
+            'line_ids': [
+                Command.create({
+                    'name': 'Bank',
+                    'account_id': self.company_data['default_account_assets'].id,
+                    'balance': 10000.0,
+                }),
+                Command.create({
+                    'name': 'Customer Payment',
+                    'account_id': self.company_data['default_account_receivable'].id,
+                    'partner_id': self.partner.id,
+                    'balance': -10000.0,
+                }),
+            ],
+        })
+        pay_2026.action_post()
+        amls_2026 = (
+            inv_2026.line_ids.filtered(lambda l: l.account_id.account_type == 'asset_receivable')
+            + pay_2026.line_ids.filtered(lambda l: l.account_id.account_type == 'asset_receivable')
+        )
+        wiz_2026 = self.env['account.reconcile.wizard'].with_context(
+            active_model='account.move.line',
+            active_ids=amls_2026.ids,
+        ).create({})
+        self.assertEqual(wiz_2026.contract_id, contract)
+        self.assertTrue(wiz_2026.use_contract_terms)
+        self.assertEqual(len(wiz_2026.contract_term_line_ids), 1)
+        self.assertTrue(wiz_2026.contract_out_of_period_warning)
+        self.assertEqual(wiz_2026.contract_term_line_ids.amount, 1200.0)
+
+        # 5. Cron expiry + renewal reminder
+        today = date.today()
+        other_partner = self.env['res.partner'].create({'name': 'عميل تجديد', 'is_company': True})
+        renew_contract = self.env['customer.contract'].create({
+            'partner_id': other_partner.id,
+            'date_start': today - timedelta(days=350),
+            'date_end': today + timedelta(days=10),
+            'auto_renew': True,
+            'line_ids': [Command.create({'term_id': self.term_invoice_disc.id, 'rate': 2.0, 'date_from': today - timedelta(days=350), 'date_to': today + timedelta(days=10)})],
+        })
+        renew_contract.action_activate()
+        exp_contract = self.env['customer.contract'].create({
+            'partner_id': other_partner.id,
+            'date_start': today - timedelta(days=400),
+            'date_end': today - timedelta(days=360),
+            'line_ids': [Command.create({'term_id': self.term_invoice_disc.id, 'rate': 2.0, 'date_from': today - timedelta(days=400), 'date_to': today - timedelta(days=360)})],
+        })
+        exp_contract.action_activate()
+        self.env['customer.contract']._cron_check_contracts_expiry_and_renewal()
+        self.assertEqual(exp_contract.state, 'expired')
+        self.assertTrue(renew_contract.renewal_notified)
+
+        # 6. Role-based security checks
+        sales_user = self.env['res.users'].create({
+            'name': 'Contract Sales User',
+            'login': 'cc_sales_user_test',
+            'group_ids': [Command.set([self.env.ref('customer_contracts.group_contract_sales_user').id])],
+        })
+        sales_mgr = self.env['res.users'].create({
+            'name': 'Contract Sales Manager',
+            'login': 'cc_sales_mgr_test',
+            'group_ids': [Command.set([self.env.ref('customer_contracts.group_contract_sales_manager').id])],
+        })
+        with self.assertRaises(AccessError):
+            contract.with_user(sales_user).action_activate()
+        draft_c = self.env['customer.contract'].with_user(sales_mgr).create({
+            'partner_id': other_partner.id,
+            'date_start': date(2028, 1, 1),
+            'date_end': date(2028, 12, 31),
+            'line_ids': [Command.create({'term_id': self.term_invoice_disc.id, 'rate': 1.0, 'date_from': date(2028, 1, 1), 'date_to': date(2028, 12, 31)})],
+        })
+        with self.assertRaises(AccessError):
+            draft_c.with_user(sales_mgr).action_activate()
+        with self.assertRaises(AccessError):
+            contract.with_user(sales_mgr).write({'contract_title': 'محاولة تعديل'})
 

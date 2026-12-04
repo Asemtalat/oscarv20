@@ -1,6 +1,6 @@
 {
     'name': 'عقود العملاء | Customer Contracts',
-    'version': '20.0.1.0.0',
+    'version': '20.0.1.2.0',
     'category': 'Sales/Accounting',
     'summary': 'إدارة عقود العملاء والسلاسل، البنود المالية، الخصومات التلقائية، الإشعارات الدائنة الدورية، وخصومات التحصيل والتسوية',
     'author': 'Custom',
@@ -15,6 +15,7 @@
         'security/ir.access.csv',
         'data/ir_sequence_data.xml',
         'data/ir_cron_data.xml',
+        'data/contract_term_category_data.xml',
         'data/contract_term_data.xml',
         'wizard/record_term_wizard_views.xml',
         'wizard/account_reconcile_wizard_views.xml',

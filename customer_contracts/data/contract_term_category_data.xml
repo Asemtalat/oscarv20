@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="contract_term_category_commercial_discount" model="customer.contract.term.category">
+        <field name="sequence">10</field>
+        <field name="code">commercial_discount</field>
+        <field name="name">خصم تجاري</field>
+    </record>
+
+    <record id="contract_term_category_fees_services" model="customer.contract.term.category">
+        <field name="sequence">20</field>
+        <field name="code">fees_services</field>
+        <field name="name">رسوم وخدمات</field>
+    </record>
+
+    <record id="contract_term_category_advertising_marketing" model="customer.contract.term.category">
+        <field name="sequence">30</field>
+        <field name="code">advertising_marketing</field>
+        <field name="name">إعلان وتسويق</field>
+    </record>
+
+    <record id="contract_term_category_space_rental" model="customer.contract.term.category">
+        <field name="sequence">40</field>
+        <field name="code">space_rental</field>
+        <field name="name">إيجار مساحات</field>
+    </record>
+
+    <record id="contract_term_category_seasonal_discount" model="customer.contract.term.category">
+        <field name="sequence">50</field>
+        <field name="code">seasonal_discount</field>
+        <field name="name">خصم موسمي</field>
+    </record>
+
+    <record id="contract_term_category_penalty" model="customer.contract.term.category">
+        <field name="sequence">60</field>
+        <field name="code">penalty</field>
+        <field name="name">غرامة</field>
+    </record>
+
+    <record id="contract_term_category_settlement" model="customer.contract.term.category">
+        <field name="sequence">70</field>
+        <field name="code">settlement</field>
+        <field name="name">تسوية</field>
+    </record>
+
+    <record id="contract_term_category_tax" model="customer.contract.term.category">
+        <field name="sequence">80</field>
+        <field name="code">tax</field>
+        <field name="name">ضريبة</field>
+    </record>
+</odoo>
+

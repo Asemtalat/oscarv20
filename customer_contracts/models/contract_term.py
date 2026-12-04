@@ -1,17 +1,6 @@
 from odoo import api, fields, models
 
 
-CONTRACT_TERM_CATEGORIES = [
-    ('commercial_discount', 'خصم تجاري'),
-    ('fees_services', 'رسوم وخدمات'),
-    ('advertising_marketing', 'إعلان وتسويق'),
-    ('space_rental', 'إيجار مساحات'),
-    ('seasonal_discount', 'خصم موسمي'),
-    ('penalty', 'غرامة'),
-    ('settlement', 'تسوية'),
-    ('tax', 'ضريبة'),
-]
-
 CONTRACT_CALCULATION_BASIS = [
     ('collected_amount', 'المبلغ المحصل'),
     ('net_sales', 'صافي المبيعات (الفواتير - المرتجعات)'),
@@ -42,6 +31,23 @@ CONTRACT_FREQUENCIES = [
 ]
 
 
+class CustomerContractTermCategory(models.Model):
+    _name = 'customer.contract.term.category'
+    _description = 'تصنيف بنود العقود (Term Category)'
+    _order = 'sequence, id'
+
+    sequence = fields.Integer(string='الترتيب', default=10)
+    code = fields.Char(string='الكود', copy=False, index='btree_not_null')
+    name = fields.Char(string='اسم التصنيف', required=True, translate=True)
+    active = fields.Boolean(string='نشط', default=True)
+    description = fields.Text(string='ملاحظات')
+
+    _code_unique = models.Constraint(
+        "UNIQUE (code)",
+        "كود تصنيف البند يجب أن يكون فريداً.",
+    )
+
+
 class CustomerContractTerm(models.Model):
     _name = 'customer.contract.term'
     _description = 'بند العقد الأساسي (Master Term)'
@@ -66,11 +72,20 @@ class CustomerContractTerm(models.Model):
         default='collected_amount',
         tracking=True,
     )
-    category = fields.Selection(
-        selection=CONTRACT_TERM_CATEGORIES,
+    @api.model
+    def _default_category_id(self):
+        cat = self.env.ref(
+            'customer_contracts.contract_term_category_commercial_discount',
+            raise_if_not_found=False,
+        )
+        return cat or self.env['customer.contract.term.category'].search([], limit=1)
+
+    category_id = fields.Many2one(
+        comodel_name='customer.contract.term.category',
         string='التصنيف',
         required=True,
-        default='commercial_discount',
+        default=_default_category_id,
+        ondelete='restrict',
         tracking=True,
     )
     calculation_method = fields.Selection(
@@ -79,40 +94,6 @@ class CustomerContractTerm(models.Model):
         required=True,
         default='both',
         tracking=True,
-    )
-    application_method = fields.Selection(
-        selection=CONTRACT_APPLICATION_METHODS,
-        string='طريقة التطبيق',
-        required=True,
-        default='on_collection',
-        tracking=True,
-    )
-    default_frequency = fields.Selection(
-        selection=CONTRACT_FREQUENCIES,
-        string='التكرار الافتراضي',
-        required=True,
-        default='monthly',
-        tracking=True,
-    )
-    is_target_based = fields.Boolean(
-        string='مرتبط بتحقيق التارجت',
-        default=False,
-        help='في الإشعارات الدورية: يصدر الإشعار فقط إذا كانت المبيعات >= التارجت.',
-    )
-    subject_to_vat_14 = fields.Boolean(
-        string='يخضع لضريبة 14%',
-        default=False,
-        tracking=True,
-    )
-    vat_tax_id = fields.Many2one(
-        comodel_name='account.tax',
-        string='ضريبة القيمة المضافة 14%',
-        check_company=True,
-        domain="[('type_tax_use', 'in', ('sale', 'purchase'))]",
-    )
-    is_withholding_1 = fields.Boolean(
-        string='ضريبة خصم وإضافة 1%',
-        default=False,
     )
     account_id = fields.Many2one(
         comodel_name='account.account',
@@ -130,19 +111,4 @@ class CustomerContractTerm(models.Model):
                 term.display_name = f"[{term.code}] {term.name}"
             else:
                 term.display_name = term.name or ''
-
-    def _get_effective_vat_tax(self, company):
-        """Return the 14% VAT tax configured on the term or on the company."""
-        self.ensure_one()
-        company = company or self.company_id or self.env.company
-        if self.vat_tax_id and (not self.vat_tax_id.company_id or self.vat_tax_id.company_id == company):
-            return self.vat_tax_id
-        if company.contract_vat_tax_id:
-            return company.contract_vat_tax_id
-        return self.env['account.tax'].search([
-            *self.env['account.tax']._check_company_domain(company),
-            ('type_tax_use', '=', 'sale'),
-            ('amount_type', '=', 'percent'),
-            ('amount', '=', 14.0),
-        ], limit=1)
 

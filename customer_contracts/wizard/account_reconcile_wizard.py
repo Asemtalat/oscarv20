@@ -17,7 +17,10 @@ class CustomerReconcileContractLine(models.TransientModel):
         ondelete='cascade',
     )
     company_id = fields.Many2one(related='wizard_id.company_id', readonly=True)
-    currency_id = fields.Many2one(related='wizard_id.reco_currency_id', readonly=True)
+    currency_id = fields.Many2one(
+        comodel_name='res.currency',
+        compute='_compute_currency_id',
+    )
 
     apply = fields.Boolean(string='تطبيق', default=False)
     contract_line_id = fields.Many2one(
@@ -68,6 +71,17 @@ class CustomerReconcileContractLine(models.TransientModel):
         string='تجاوز القيمة',
         compute='_compute_over_limit_warning',
     )
+
+    @api.depends('wizard_id.reco_currency_id', 'wizard_id.company_currency_id', 'wizard_id.move_line_ids')
+    def _compute_currency_id(self):
+        for line in self:
+            wiz = line.wizard_id
+            if wiz and wiz.move_line_ids:
+                line.currency_id = wiz.reco_currency_id or wiz.company_currency_id
+            elif wiz:
+                line.currency_id = wiz.company_currency_id or self.env.company.currency_id
+            else:
+                line.currency_id = self.env.company.currency_id
 
     @api.depends('value_type', 'rate', 'fixed_amount', 'currency_id')
     def _compute_value_display(self):
@@ -140,8 +154,6 @@ class AccountReconcileWizard(models.TransientModel):
         string='إجمالي الفواتير (الأساس)',
         currency_field='reco_currency_id',
         compute='_compute_contract_base_amount',
-        store=True,
-        readonly=False,
     )
     contract_term_line_ids = fields.One2many(
         comodel_name='customer.reconcile.contract.line',
@@ -169,6 +181,14 @@ class AccountReconcileWizard(models.TransientModel):
     )
     contract_has_over_limit = fields.Boolean(
         string='تحذير تجاوز القيمة',
+        compute='_compute_contract_summary',
+    )
+    contract_out_of_period_warning = fields.Boolean(
+        string='خارج فترة العقد',
+        compute='_compute_contract_summary',
+    )
+    contract_no_collection_lines = fields.Boolean(
+        string='لا توجد بنود تحصيل',
         compute='_compute_contract_summary',
     )
     contract_account_note = fields.Char(
@@ -200,21 +220,27 @@ class AccountReconcileWizard(models.TransientModel):
                 debit_lines = amls.filtered(lambda l: l.balance > 0 or l.amount_currency > 0)
                 branches = debit_lines.move_id.partner_shipping_id
                 branch = branches[:1] if len(branches) == 1 else False
-                contract = self.env['customer.contract']._find_active_contract(
-                    partner=partners,
-                    company=company,
-                    target_date=check_date,
-                    branch=branch,
+                Contract = self.env['customer.contract']
+                move_contracts = amls.move_id.contract_id.filtered(
+                    lambda c: c.state == 'running' and c.company_id == company
                 )
+                if len(move_contracts) == 1:
+                    contract = move_contracts
+                else:
+                    contract = Contract._find_running_contract(
+                        partner=amls.partner_id[:1] if len(amls.partner_id) == 1 else partners,
+                        company=company,
+                        target_date=check_date,
+                        branch=branch,
+                    )
                 if contract:
                     res['contract_id'] = contract.id
+                    foreign_currs = amls.currency_id - company.currency_id
+                    reco_curr = foreign_currs if len(foreign_currs) == 1 else company.currency_id
+                    base_amt = self._compute_debit_base_from_amls(amls, reco_curr)
                     eligible_lines = self._get_eligible_contract_lines(contract, check_date)
                     if eligible_lines:
                         res['contract_terms_badge'] = 'contract_terms'
-                        foreign_currs = amls.currency_id - company.currency_id
-                        reco_curr = foreign_currs if len(foreign_currs) == 1 else company.currency_id
-                        base_amt = self._compute_debit_base_from_amls(amls, reco_curr)
-                        res['contract_base_amount'] = base_amt
                         res['contract_term_line_ids'] = self._build_contract_term_line_commands(
                             contract, eligible_lines, base_amt
                         )
@@ -227,13 +253,7 @@ class AccountReconcileWizard(models.TransientModel):
 
     @api.model
     def _get_eligible_contract_lines(self, contract, check_date):
-        return contract.line_ids.filtered(
-            lambda l: (
-                l.application_method in ('on_collection', 'withholding_tax')
-                and (not l.date_from or l.date_from <= check_date)
-                and (not l.date_to or l.date_to >= check_date)
-            )
-        )
+        return contract._get_collection_discount_lines(check_date)
 
     @api.model
     def _compute_debit_base_from_amls(self, amls, target_currency):
@@ -263,7 +283,7 @@ class AccountReconcileWizard(models.TransientModel):
             account = cline._get_effective_account()
             if not account and cline.application_method == 'withholding_tax' and wht_account:
                 account = wht_account
-            tax = cline.term_id._get_effective_vat_tax(contract.company_id) if cline.subject_to_vat_14 else False
+            tax = cline._get_effective_vat_tax(contract.company_id) if cline.subject_to_vat_14 else False
             commands.append(Command.create({
                 'apply': False,
                 'contract_line_id': cline.id,
@@ -289,8 +309,9 @@ class AccountReconcileWizard(models.TransientModel):
             if len(partners) == 1:
                 partner = partners
                 wizard.contract_partner_id = partner
+                partner_ids = list({partner.id, *wizard.move_line_ids.partner_id.ids})
                 contracts = Contract.search([
-                    ('partner_id', '=', partner.id),
+                    ('partner_id', 'in', partner_ids),
                     ('company_id', '=', wizard.company_id.id),
                     ('state', '=', 'running'),
                 ], order='date_start desc, id desc')
@@ -329,9 +350,14 @@ class AccountReconcileWizard(models.TransientModel):
 
     @api.depends(
         'use_contract_terms',
+        'contract_id',
+        'contract_id.date_start',
+        'contract_id.date_end',
+        'date',
         'amount_currency',
         'edit_mode',
         'edit_mode_amount_currency',
+        'contract_term_line_ids',
         'contract_term_line_ids.apply',
         'contract_term_line_ids.amount',
         'contract_term_line_ids.over_limit_warning',
@@ -354,6 +380,20 @@ class AccountReconcileWizard(models.TransientModel):
                 and curr.is_zero(diff - covered)
             )
             wizard.contract_has_over_limit = any(selected.mapped('over_limit_warning'))
+            check_date = wizard.date or fields.Date.context_today(wizard)
+            wizard.contract_out_of_period_warning = bool(
+                wizard.use_contract_terms
+                and wizard.contract_id
+                and (
+                    (wizard.contract_id.date_start and check_date < wizard.contract_id.date_start)
+                    or (wizard.contract_id.date_end and check_date > wizard.contract_id.date_end)
+                )
+            )
+            wizard.contract_no_collection_lines = bool(
+                wizard.use_contract_terms
+                and wizard.contract_id
+                and not wizard.contract_term_line_ids
+            )
 
     @api.depends(
         'use_contract_terms',
@@ -499,6 +539,8 @@ class AccountReconcileWizard(models.TransientModel):
     def _onchange_contract_terms_badge(self):
         if self.contract_terms_badge == 'contract_terms':
             self.reco_model_id = False
+            if not self.contract_id and self.available_contract_ids:
+                self.contract_id = self.available_contract_ids[:1]
             if self.contract_id and not self.contract_term_line_ids:
                 self._reload_contract_term_lines()
 

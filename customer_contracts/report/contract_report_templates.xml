@@ -43,7 +43,7 @@
                             <th>الصافي بعد الخصومات</th>
                             <td class="text-end"><strong><span t-field="o.net_realized_sales"/></strong></td>
                             <th>نسبة الخصومات من المبيعات</th>
-                            <td class="text-end"><strong><span t-esc="'%.2f%%' % o.discount_pct_of_sales"/></strong></td>
+                            <td class="text-end"><strong><span t-field="o.discount_pct_of_sales"/>%</strong></td>
                         </tr>
                     </tbody>
                 </table>
@@ -66,7 +66,7 @@
                             <td><span t-field="sline.partner_id"/></td>
                             <td><span t-field="sline.contract_id"/></td>
                             <td><span t-field="sline.term_id"/></td>
-                            <td><span t-field="sline.category"/></td>
+                            <td><span t-field="sline.category_id"/></td>
                             <td class="text-end"><span t-field="sline.expected_amount"/></td>
                             <td class="text-end"><span t-field="sline.actual_amount"/></td>
                             <td class="text-end"><span t-field="sline.variance_amount"/></td>

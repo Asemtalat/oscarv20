@@ -64,7 +64,7 @@
                 <filter name="group_by_customer_contract_category"
                         string="تصنيف البند"
                         domain="[]"
-                        context="{'group_by': 'contract_category'}"/>
+                        context="{'group_by': 'contract_category_id'}"/>
                 <filter name="group_by_customer_month"
                         string="الشهر"
                         domain="[]"

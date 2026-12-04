@@ -553,6 +553,19 @@ class CustomerContract(models.Model):
     # Lookup & Business Helpers
     # ------------------------------------------------------------------
     @api.model
+    def _pick_best_contract(self, candidates, partner, branch=None):
+        """Select the best matching contract from candidates, preferring branch-specific contracts."""
+        if not candidates:
+            return self.env['customer.contract']
+        effective_branch = branch or (partner if partner and partner.parent_id else False)
+        if effective_branch:
+            branch_match = candidates.filtered(lambda c: effective_branch in c.branch_ids)
+            if branch_match:
+                return branch_match[:1]
+        general_match = candidates.filtered(lambda c: not c.branch_ids)
+        return general_match[:1] if general_match else candidates[:1]
+
+    @api.model
     def _find_active_contract(self, partner, company=None, target_date=None, branch=None):
         """Find the running contract for a partner/company/date, prioritizing branch-specific contracts."""
         if not partner:
@@ -560,7 +573,6 @@ class CustomerContract(models.Model):
         company = company or self.env.company
         target_date = target_date or fields.Date.context_today(self)
         commercial_partner = partner.commercial_partner_id
-        effective_branch = branch or (partner if partner.parent_id else False)
         candidates = self.search([
             ('partner_id', '=', commercial_partner.id),
             ('company_id', '=', company.id),
@@ -568,14 +580,28 @@ class CustomerContract(models.Model):
             ('date_start', '<=', target_date),
             ('date_end', '>=', target_date),
         ], order='date_start desc, id desc')
-        if not candidates:
-            return self.env['customer.contract']
-        if effective_branch:
-            branch_match = candidates.filtered(lambda c: effective_branch in c.branch_ids)
-            if branch_match:
-                return branch_match[:1]
-        general_match = candidates.filtered(lambda c: not c.branch_ids)
-        return general_match[:1] if general_match else candidates[:1]
+        return self._pick_best_contract(candidates, partner, branch=branch)
+
+    @api.model
+    def _find_running_contract(self, partner, company=None, target_date=None, branch=None):
+        """Find active contract for target_date, falling back to any running contract for the partner."""
+        contract = self._find_active_contract(
+            partner=partner,
+            company=company,
+            target_date=target_date,
+            branch=branch,
+        )
+        if contract or not partner:
+            return contract
+        company = company or self.env.company
+        commercial_partner = partner.commercial_partner_id
+        partner_ids = list({commercial_partner.id, partner.id})
+        candidates = self.search([
+            ('partner_id', 'in', partner_ids),
+            ('company_id', '=', company.id),
+            ('state', '=', 'running'),
+        ], order='date_start desc, id desc')
+        return self._pick_best_contract(candidates, partner, branch=branch)
 
     def _get_active_invoice_discount_lines(self, target_date=None):
         self.ensure_one()
@@ -588,6 +614,25 @@ class CustomerContract(models.Model):
                 and (not l.date_to or l.date_to >= target_date)
             )
         )
+
+    def _get_collection_discount_lines(self, target_date=None):
+        """Return on_collection/withholding_tax lines active on target_date, or all if outside contract dates."""
+        self.ensure_one()
+        target_date = target_date or fields.Date.context_today(self)
+        collection_lines = self.line_ids.filtered(
+            lambda l: l.application_method in ('on_collection', 'withholding_tax')
+        )
+        dated_lines = collection_lines.filtered(
+            lambda l: (not l.date_from or l.date_from <= target_date)
+            and (not l.date_to or l.date_to >= target_date)
+        )
+        if dated_lines:
+            return dated_lines
+        in_contract_period = (
+            (not self.date_start or self.date_start <= target_date)
+            and (not self.date_end or self.date_end >= target_date)
+        )
+        return self.env['customer.contract.line'] if in_contract_period else collection_lines
 
     def _get_partner_sales_metrics(self, date_from, date_to):
         """Compute posted gross sales, returns, net sales, and collected amount in contract currency."""
@@ -770,8 +815,9 @@ class CustomerContractLine(models.Model):
         ondelete='restrict',
         index=True,
     )
-    category = fields.Selection(
-        related='term_id.category',
+    category_id = fields.Many2one(
+        comodel_name='customer.contract.term.category',
+        related='term_id.category_id',
         string='التصنيف',
         store=True,
         readonly=True,
@@ -929,10 +975,6 @@ class CustomerContractLine(models.Model):
             if not line.term_id:
                 continue
             term = line.term_id
-            line.application_method = term.application_method
-            line.frequency = term.default_frequency
-            line.subject_to_vat_14 = term.subject_to_vat_14
-            line.is_target_based = term.is_target_based
             if term.account_id:
                 line.account_id = term.account_id
             if term.analytic_distribution:
@@ -997,12 +1039,6 @@ class CustomerContractLine(models.Model):
                 raise AccessError(self.env._("لا يمكن إضافة بنود لعقد غير مسودة إلا بصلاحية مدير العقود أو زر تسجيل بند."))
             term = Term.browse(vals.get('term_id')) if vals.get('term_id') else Term
             if term:
-                vals.setdefault('application_method', term.application_method)
-                vals.setdefault('frequency', term.default_frequency)
-                if 'subject_to_vat_14' not in vals:
-                    vals['subject_to_vat_14'] = term.subject_to_vat_14
-                if 'is_target_based' not in vals:
-                    vals['is_target_based'] = term.is_target_based
                 if not vals.get('account_id') and term.account_id:
                     vals['account_id'] = term.account_id.id
                 if not vals.get('analytic_distribution') and term.analytic_distribution:
@@ -1062,6 +1098,19 @@ class CustomerContractLine(models.Model):
         self.ensure_one()
         return self.account_id or self.term_id.account_id
 
+    def _get_effective_vat_tax(self, company=None):
+        """Return the 14% VAT tax configured on the company or default 14% sale tax."""
+        self.ensure_one()
+        company = company or self.company_id or self.env.company
+        if company.contract_vat_tax_id:
+            return company.contract_vat_tax_id
+        return self.env['account.tax'].search([
+            *self.env['account.tax']._check_company_domain(company),
+            ('type_tax_use', '=', 'sale'),
+            ('amount_type', '=', 'percent'),
+            ('amount', '=', 14.0),
+        ], limit=1)
+
     def _create_draft_credit_note(self, amount, period_start=False, period_end=False, invoice_date=False, reference=False):
         """Create a draft out_refund Credit Note linked to this contract line."""
         self.ensure_one()
@@ -1088,7 +1137,7 @@ class CustomerContractLine(models.Model):
 
         tax_ids = []
         if self.subject_to_vat_14:
-            vat_tax = self.term_id._get_effective_vat_tax(contract.company_id)
+            vat_tax = self._get_effective_vat_tax(contract.company_id)
             if vat_tax:
                 tax_ids = [Command.set(vat_tax.ids)]
 

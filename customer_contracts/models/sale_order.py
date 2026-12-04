@@ -10,6 +10,7 @@ class SaleOrder(models.Model):
         compute='_compute_contract_id',
         store=True,
         readonly=False,
+        precompute=True,
         check_company=True,
         index='btree_not_null',
         domain="[('partner_id', 'child_of', partner_id), ('company_id', '=', company_id), ('state', '=', 'running')]",
@@ -57,12 +58,14 @@ class SaleOrderLine(models.Model):
         string='خصم العقد %',
         compute='_compute_contract_discount_pct',
         store=True,
+        precompute=True,
         digits='Discount',
     )
     contract_term_summary = fields.Char(
         string='بنود خصم العقد',
         compute='_compute_contract_discount_pct',
         store=True,
+        precompute=True,
     )
 
     @api.depends(

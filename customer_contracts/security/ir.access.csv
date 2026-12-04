@@ -1,4 +1,7 @@
 id,name,model_id,group_id/id,operation,domain
+access_customer_contract_term_category_sales_user,customer.contract.term.category.sales.user,customer.contract.term.category,customer_contracts.group_contract_sales_user,r,
+access_customer_contract_term_category_sales_manager,customer.contract.term.category.sales.manager,customer.contract.term.category,customer_contracts.group_contract_sales_manager,crud,
+access_customer_contract_term_category_accountant,customer.contract.term.category.accountant,customer.contract.term.category,customer_contracts.group_contract_accountant,crud,
 access_customer_contract_term_sales_user,customer.contract.term.sales.user,customer.contract.term,customer_contracts.group_contract_sales_user,r,
 access_customer_contract_term_sales_manager,customer.contract.term.sales.manager,customer.contract.term,customer_contracts.group_contract_sales_manager,crud,
 access_customer_contract_term_accountant,customer.contract.term.accountant,customer.contract.term,customer_contracts.group_contract_accountant,crud,
