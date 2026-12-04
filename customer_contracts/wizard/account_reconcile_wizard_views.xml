@@ -55,6 +55,9 @@
                         <list editable="bottom" create="0" delete="0">
                             <field name="company_id" column_invisible="1"/>
                             <field name="currency_id" column_invisible="1"/>
+                            <field name="contract_line_id" column_invisible="1"/>
+                            <field name="rate" column_invisible="1"/>
+                            <field name="fixed_amount" column_invisible="1"/>
                             <field name="over_limit_warning" column_invisible="1"/>
                             <field name="apply" widget="boolean_toggle" string="تطبيق"/>
                             <field name="term_id" string="البند" readonly="1"/>
@@ -63,6 +66,7 @@
                             <field name="base_amount" string="الأساس" readonly="value_type != 'percentage'"/>
                             <field name="amount" string="المبلغ" decoration-danger="over_limit_warning"/>
                             <field name="account_id" string="الحساب" options="{'no_create': True}"/>
+                            <field name="tax_id" string="الضريبة" optional="hide"/>
                             <field name="analytic_distribution"
                                    string="التحليلي"
                                    widget="analytic_distribution"

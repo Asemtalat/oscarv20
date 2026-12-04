@@ -2,7 +2,7 @@ from datetime import date, timedelta
 
 from odoo import Command
 from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.tests import tagged
+from odoo.tests import Form, tagged
 
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 
@@ -535,6 +535,18 @@ class TestCustomerContracts(AccountTestInvoicingCommon):
         self.assertEqual(len(wiz_2026.contract_term_line_ids), 1)
         self.assertTrue(wiz_2026.contract_out_of_period_warning)
         self.assertEqual(wiz_2026.contract_term_line_ids.amount, 1200.0)
+
+        # Verify Web UI Form save/reconcile roundtrip includes hidden required contract_line_id
+        with Form(self.env['account.reconcile.wizard'].with_context(
+            active_model='account.move.line',
+            active_ids=amls_2026.ids,
+        )) as wiz_form:
+            with wiz_form.contract_term_line_ids.edit(0) as line_form:
+                line_form.apply = True
+            wiz_form.account_id = self.expense_discount_acc
+            saved_wiz = wiz_form.save()
+        saved_wiz.reconcile()
+        self.assertTrue(all(amls_2026.mapped('reconciled')))
 
         # 5. Cron expiry + renewal reminder
         today = date.today()
