@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_account_reconcile_wizard_inherit_customer_contracts" model="ir.ui.view">
+        <field name="name">account.reconcile.wizard.form.inherit.customer.contracts</field>
+        <field name="model">account.reconcile.wizard</field>
+        <field name="inherit_id" ref="account_accountant.view_account_reconcile_wizard"/>
+        <field name="arch" type="xml">
+            <field name="reco_model_id" position="before">
+                <field name="has_active_contract" invisible="1"/>
+                <field name="use_contract_terms" invisible="1"/>
+                <field name="contract_fully_covered" invisible="1"/>
+                <field name="contract_has_over_limit" invisible="1"/>
+                <field name="available_contract_ids" invisible="1"/>
+                <field name="contract_partner_id" invisible="1"/>
+                <div class="o_customer_contracts_reco_mode_bar" invisible="not has_active_contract">
+                    <field name="contract_terms_badge"
+                           widget="badges_selection"
+                           nolabel="1"/>
+                    <span class="o_customer_contracts_reco_new_badge">جديد</span>
+                </div>
+            </field>
+
+            <field name="reco_model_id" position="after">
+                <div class="o_customer_contracts_contract_panel" invisible="not has_active_contract or not use_contract_terms">
+                    <div class="o_customer_contracts_contract_panel_header">
+                        <span>بنود عقد العميل</span>
+                        <span class="text-muted small">Contract Terms</span>
+                    </div>
+
+                    <div class="alert alert-warning py-2 mb-2" role="alert" invisible="not contract_has_over_limit">
+                        تنبيه: أحد البنود الثابتة المختارة سيتجاوز إجمالي قيمته المحددة في العقد.
+                    </div>
+
+                    <group col="3">
+                        <group>
+                            <field name="contract_partner_id" string="العميل" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="contract_id" string="العقد" options="{'no_create': True}"/>
+                        </group>
+                        <group>
+                            <field name="contract_base_invoice_label" string="الأساس (الفاتورة)" readonly="1"/>
+                        </group>
+                    </group>
+
+                    <field name="contract_term_line_ids" nolabel="1">
+                        <list editable="bottom" create="0" delete="0">
+                            <field name="company_id" column_invisible="1"/>
+                            <field name="currency_id" column_invisible="1"/>
+                            <field name="over_limit_warning" column_invisible="1"/>
+                            <field name="apply" widget="boolean_toggle" string="تطبيق"/>
+                            <field name="term_id" string="البند" readonly="1"/>
+                            <field name="value_type" string="النوع" readonly="1"/>
+                            <field name="value_display" string="القيمة" readonly="1"/>
+                            <field name="base_amount" string="الأساس" readonly="value_type != 'percentage'"/>
+                            <field name="amount" string="المبلغ" decoration-danger="over_limit_warning"/>
+                            <field name="account_id" string="الحساب" options="{'no_create': True}"/>
+                            <field name="analytic_distribution"
+                                   string="التحليلي"
+                                   widget="analytic_distribution"
+                                   groups="analytic.group_analytic_accounting"
+                                   optional="show"/>
+                            <field name="already_applied" string="المطبق سابقاً" optional="hide"/>
+                        </list>
+                    </field>
+
+                    <div class="o_customer_contracts_contract_kpi_row">
+                        <div class="o_customer_contracts_contract_kpi_box">
+                            <span class="o_customer_contracts_contract_kpi_label">فرق السداد</span>
+                            <span class="o_customer_contracts_contract_kpi_value">
+                                <field name="contract_difference_amount" widget="monetary" options="{'currency_field': 'reco_currency_id'}" nolabel="1" readonly="1"/>
+                            </span>
+                        </div>
+                        <div class="o_customer_contracts_contract_kpi_box">
+                            <span class="o_customer_contracts_contract_kpi_label">المغطى من بنود العقد</span>
+                            <span class="o_customer_contracts_contract_kpi_value">
+                                <field name="contract_covered_amount" widget="monetary" options="{'currency_field': 'reco_currency_id'}" nolabel="1" readonly="1"/>
+                            </span>
+                        </div>
+                        <div class="o_customer_contracts_contract_kpi_box o_customer_contracts_contract_kpi_box_ok" invisible="contract_remaining_amount != 0">
+                            <span class="o_customer_contracts_contract_kpi_label">المتبقي</span>
+                            <span class="o_customer_contracts_contract_kpi_value">
+                                <field name="contract_remaining_amount" widget="monetary" options="{'currency_field': 'reco_currency_id'}" nolabel="1" readonly="1"/>
+                            </span>
+                        </div>
+                        <div class="o_customer_contracts_contract_kpi_box o_customer_contracts_contract_kpi_box_warn" invisible="contract_remaining_amount == 0">
+                            <span class="o_customer_contracts_contract_kpi_label">المتبقي</span>
+                            <span class="o_customer_contracts_contract_kpi_value">
+                                <field name="contract_remaining_amount" widget="monetary" options="{'currency_field': 'reco_currency_id'}" nolabel="1" readonly="1"/>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </field>
+
+            <field name="account_id" position="attributes">
+                <attribute name="required">(not allow_partials or edit_mode) and not contract_fully_covered</attribute>
+                <attribute name="invisible">(allow_partials and not edit_mode) or contract_fully_covered</attribute>
+            </field>
+
+            <field name="account_id" position="after">
+                <field name="contract_account_note" string="Account" readonly="1" invisible="not contract_fully_covered"/>
+            </field>
+
+            <field name="analytic_distribution" position="attributes">
+                <attribute name="invisible">contract_fully_covered</attribute>
+            </field>
+
+            <field name="analytic_distribution" position="after">
+                <field name="contract_analytic_note"
+                       string="Analytic"
+                       readonly="1"
+                       groups="analytic.group_analytic_accounting"
+                       invisible="not contract_fully_covered"/>
+            </field>
+
+            <xpath expr="//footer" position="before">
+                <div class="o_customer_contracts_entry_preview" invisible="not has_active_contract or not use_contract_terms">
+                    <div class="o_customer_contracts_entry_preview_header">
+                        <span>معاينة القيد اللي هيتعمل</span>
+                        <span class="text-muted small">Journal Entry Preview</span>
+                    </div>
+                    <field name="contract_entry_preview_html" nolabel="1" readonly="1"/>
+                </div>
+            </xpath>
+        </field>
+    </record>
+</odoo>

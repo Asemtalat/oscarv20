@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_order_form_inherit_customer_contracts" model="ir.ui.view">
+        <field name="name">sale.order.form.inherit.customer.contracts</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='order_details']" position="inside">
+                <field name="contract_id"
+                       readonly="state in ('cancel', 'sale')"
+                       options="{'no_create': True}"/>
+            </xpath>
+
+            <xpath expr="//field[@name='order_line']/list/field[@name='discount']" position="before">
+                <field name="contract_discount_pct"
+                       string="خصم العقد %"
+                       optional="show"
+                       column_invisible="not parent.contract_id"/>
+                <field name="contract_term_summary"
+                       string="بنود الخصم"
+                       optional="hide"
+                       column_invisible="not parent.contract_id"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>
+

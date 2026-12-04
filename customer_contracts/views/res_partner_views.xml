@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_partner_form_inherit_customer_contracts" model="ir.ui.view">
+        <field name="name">res.partner.form.inherit.customer.contracts</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <div name="button_box" position="inside">
+                <field name="active_contract_id" invisible="1"/>
+                <button name="action_view_contracts"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="fa-file-text-o"
+                        groups="customer_contracts.group_contract_sales_user">
+                    <div class="o_form_field o_stat_info">
+                        <span class="o_stat_value">
+                            <field name="contract_count" class="oe_inline"/>
+                        </span>
+                        <span class="o_stat_text">العقود</span>
+                        <span class="o_stat_text text-success small" invisible="not active_contract_id">
+                            <field name="active_contract_name" readonly="1"/>
+                        </span>
+                    </div>
+                </button>
+            </div>
+        </field>
+    </record>
+</odoo>

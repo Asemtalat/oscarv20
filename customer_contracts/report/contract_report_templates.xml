@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="report_customer_contract_analysis_document">
+        <t t-call="web.external_layout">
+            <t t-set="o" t-value="docs[0]"/>
+            <div class="page" dir="rtl">
+                <h2 class="mb-3">تقرير تحليل عقود العملاء وصافي الربحية</h2>
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <strong>الفترة:</strong>
+                        <span t-field="o.date_from"/> - <span t-field="o.date_to"/>
+                    </div>
+                    <div class="col-6">
+                        <t t-if="o.partner_id">
+                            <strong>العميل:</strong> <span t-field="o.partner_id"/>
+                        </t>
+                        <t t-if="o.contract_id">
+                            <br/><strong>العقد:</strong> <span t-field="o.contract_id"/>
+                        </t>
+                    </div>
+                </div>
+
+                <table class="table table-sm table-bordered mb-4">
+                    <tbody>
+                        <tr>
+                            <th>إجمالي المبيعات</th>
+                            <td class="text-end"><span t-field="o.total_gross_sales"/></td>
+                            <th>المرتجعات</th>
+                            <td class="text-end"><span t-field="o.total_returns"/></td>
+                        </tr>
+                        <tr>
+                            <th>صافي المبيعات</th>
+                            <td class="text-end"><span t-field="o.total_net_sales"/></td>
+                            <th>خصومات سطور الفواتير</th>
+                            <td class="text-end"><span t-field="o.total_invoice_discounts"/></td>
+                        </tr>
+                        <tr>
+                            <th>إجمالي البنود المتوقعة</th>
+                            <td class="text-end"><span t-field="o.total_expected_terms"/></td>
+                            <th>إجمالي المسجل فعلاً</th>
+                            <td class="text-end"><span t-field="o.total_actual_terms"/></td>
+                        </tr>
+                        <tr class="table-active">
+                            <th>الصافي بعد الخصومات</th>
+                            <td class="text-end"><strong><span t-field="o.net_realized_sales"/></strong></td>
+                            <th>نسبة الخصومات من المبيعات</th>
+                            <td class="text-end"><strong><span t-esc="'%.2f%%' % o.discount_pct_of_sales"/></strong></td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <h4>البنود المتوقعة مقابل المسجل فعلاً</h4>
+                <table class="table table-sm table-striped mb-4">
+                    <thead>
+                        <tr>
+                            <th>العميل</th>
+                            <th>العقد</th>
+                            <th>البند</th>
+                            <th>التصنيف</th>
+                            <th class="text-end">المتوقع</th>
+                            <th class="text-end">المسجل فعلاً</th>
+                            <th class="text-end">الفرق</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="o.summary_line_ids" t-as="sline">
+                            <td><span t-field="sline.partner_id"/></td>
+                            <td><span t-field="sline.contract_id"/></td>
+                            <td><span t-field="sline.term_id"/></td>
+                            <td><span t-field="sline.category"/></td>
+                            <td class="text-end"><span t-field="sline.expected_amount"/></td>
+                            <td class="text-end"><span t-field="sline.actual_amount"/></td>
+                            <td class="text-end"><span t-field="sline.variance_amount"/></td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <h4>فواتير العميل والخصومات المطبقة</h4>
+                <table class="table table-sm table-striped">
+                    <thead>
+                        <tr>
+                            <th>العميل</th>
+                            <th>الفاتورة</th>
+                            <th>التاريخ</th>
+                            <th class="text-end">قبل الخصم</th>
+                            <th class="text-end">خصم الفاتورة</th>
+                            <th class="text-end">صافي الفاتورة</th>
+                            <th class="text-end">خصم التحصيل</th>
+                            <th>تفاصيل الخصم</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="o.invoice_line_ids" t-as="iline">
+                            <td><span t-field="iline.partner_id"/></td>
+                            <td><span t-field="iline.move_id"/></td>
+                            <td><span t-field="iline.invoice_date"/></td>
+                            <td class="text-end"><span t-field="iline.gross_amount"/></td>
+                            <td class="text-end"><span t-field="iline.invoice_discount_amount"/></td>
+                            <td class="text-end"><span t-field="iline.net_invoiced_amount"/></td>
+                            <td class="text-end"><span t-field="iline.collection_discount_amount"/></td>
+                            <td><span t-field="iline.discount_details"/></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_customer_contract_analysis">
+        <t t-call="web.html_container">
+            <t t-call="customer_contracts.report_customer_contract_analysis_document"/>
+        </t>
+    </template>
+
+    <record id="action_report_customer_contract_analysis" model="ir.actions.report">
+        <field name="name">تقرير تحليل عقود العملاء</field>
+        <field name="model">customer.contract.report.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">customer_contracts.report_customer_contract_analysis</field>
+        <field name="report_file">customer_contracts.report_customer_contract_analysis</field>
+        <field name="print_report_name">'Contract Analysis - %s' % (object.date_to)</field>
+    </record>
+</odoo>
+

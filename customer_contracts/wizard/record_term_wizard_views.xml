@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_customer_contract_record_term_wizard_form" model="ir.ui.view">
+        <field name="name">customer.contract.record.term.wizard.form</field>
+        <field name="model">customer.contract.record.term.wizard</field>
+        <field name="arch" type="xml">
+            <form string="تسجيل بند على العقد">
+                <field name="company_id" invisible="1"/>
+                <field name="currency_id" invisible="1"/>
+                <group>
+                    <group>
+                        <field name="contract_id" readonly="1"/>
+                        <field name="partner_id" readonly="1"/>
+                        <field name="term_id" options="{'no_create': True}"/>
+                        <field name="application_method"/>
+                        <field name="date"/>
+                        <field name="date_to"/>
+                        <field name="reference" placeholder="رقم الأوردر أو المرجع..."/>
+                    </group>
+                    <group>
+                        <field name="value_type"/>
+                        <field name="rate" invisible="value_type != 'percentage'" required="value_type == 'percentage'"/>
+                        <field name="base_amount" invisible="value_type != 'percentage' or not create_credit_note"/>
+                        <field name="fixed_amount" invisible="value_type != 'fixed'" required="value_type == 'fixed'"/>
+                        <field name="create_credit_note"/>
+                        <field name="computed_amount" invisible="not create_credit_note"/>
+                        <field name="account_id" required="create_credit_note"/>
+                        <field name="subject_to_vat_14"/>
+                        <field name="analytic_distribution" widget="analytic_distribution" groups="analytic.group_analytic_accounting"/>
+                    </group>
+                </group>
+                <group>
+                    <field name="notes" placeholder="ملاحظات إضافية..."/>
+                </group>
+                <footer>
+                    <button name="action_confirm" string="تأكيد وتسجيل البند" type="object" class="btn-primary" data-hotkey="q"/>
+                    <button string="إلغاء" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>
+

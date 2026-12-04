@@ -1,0 +1,22 @@
+id,name,model_id,group_id/id,operation,domain
+access_customer_contract_term_sales_user,customer.contract.term.sales.user,customer.contract.term,customer_contracts.group_contract_sales_user,r,
+access_customer_contract_term_sales_manager,customer.contract.term.sales.manager,customer.contract.term,customer_contracts.group_contract_sales_manager,crud,
+access_customer_contract_term_accountant,customer.contract.term.accountant,customer.contract.term,customer_contracts.group_contract_accountant,crud,
+access_customer_contract_term_company_restriction,customer.contract.term.company.restriction,customer.contract.term,,crud,"[('company_id', 'in', company_ids + [False])]"
+access_customer_contract_sales_user,customer.contract.sales.user,customer.contract,customer_contracts.group_contract_sales_user,r,
+access_customer_contract_sales_manager,customer.contract.sales.manager,customer.contract,customer_contracts.group_contract_sales_manager,crud,
+access_customer_contract_accountant,customer.contract.accountant,customer.contract,customer_contracts.group_contract_accountant,crud,
+access_customer_contract_company_restriction,customer.contract.company.restriction,customer.contract,,crud,"[('company_id', 'in', company_ids)]"
+access_customer_contract_line_sales_user,customer.contract.line.sales.user,customer.contract.line,customer_contracts.group_contract_sales_user,r,
+access_customer_contract_line_sales_manager,customer.contract.line.sales.manager,customer.contract.line,customer_contracts.group_contract_sales_manager,crud,
+access_customer_contract_line_accountant,customer.contract.line.accountant,customer.contract.line,customer_contracts.group_contract_accountant,crud,
+access_customer_contract_line_company_restriction,customer.contract.line.company.restriction,customer.contract.line,,crud,"[('company_id', 'in', company_ids)]"
+access_customer_contract_record_term_wizard,customer.contract.record.term.wizard,customer.contract.record.term.wizard,customer_contracts.group_contract_accountant,crud,
+access_customer_contract_record_term_wizard_mgr,customer.contract.record.term.wizard.mgr,customer.contract.record.term.wizard,customer_contracts.group_contract_manager,crud,
+access_customer_reconcile_contract_line,customer.reconcile.contract.line,customer.reconcile.contract.line,account.group_account_user,crud,
+access_customer_payment_register_contract_line,customer.payment.register.contract.line,customer.payment.register.contract.line,account.group_account_invoice,crud,
+access_customer_payment_register_contract_line_acct,customer.payment.register.contract.line.acct,customer.payment.register.contract.line,account.group_account_user,crud,
+access_customer_contract_report_wizard,customer.contract.report.wizard,customer.contract.report.wizard,customer_contracts.group_contract_sales_user,crud,
+access_customer_contract_report_line,customer.contract.report.line,customer.contract.report.line,customer_contracts.group_contract_sales_user,crud,
+access_customer_contract_report_invoice_line,customer.contract.report.invoice.line,customer.contract.report.invoice.line,customer_contracts.group_contract_sales_user,crud,
+access_customer_contract_pending_term_report,customer.contract.pending.term.report,customer.contract.pending.term.report,customer_contracts.group_contract_sales_user,crud,

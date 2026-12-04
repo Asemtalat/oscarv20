@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_customer_contract_list" model="ir.ui.view">
+        <field name="name">customer.contract.list</field>
+        <field name="model">customer.contract</field>
+        <field name="arch" type="xml">
+            <list string="عقود العملاء"
+                  decoration-info="state == 'draft'"
+                  decoration-success="state == 'running' and days_remaining &gt; 30"
+                  decoration-warning="state == 'running' and days_remaining &lt;= 30 and days_remaining &gt; 7"
+                  decoration-danger="state == 'running' and days_remaining &lt;= 7"
+                  decoration-muted="state in ('expired', 'cancelled')">
+                <field name="currency_id" column_invisible="1"/>
+                <field name="name"/>
+                <field name="contract_title" optional="show"/>
+                <field name="partner_id"/>
+                <field name="branch_ids" widget="many2many_tags" optional="hide"/>
+                <field name="date_start"/>
+                <field name="date_end"/>
+                <field name="days_remaining" string="أيام متبقية" optional="show"/>
+                <field name="annual_target" optional="show"/>
+                <field name="total_invoice_discount_pct" optional="show"/>
+                <field name="total_annual_fixed_commitments" optional="show"/>
+                <field name="total_applied_amount" optional="show"/>
+                <field name="user_id" widget="many2one_avatar_user" optional="show"/>
+                <field name="auto_renew" optional="hide"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+                <field name="state" widget="badge"
+                       decoration-info="state == 'draft'"
+                       decoration-success="state == 'running'"
+                       decoration-warning="state == 'expired'"
+                       decoration-danger="state == 'cancelled'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_customer_contract_form" model="ir.ui.view">
+        <field name="name">customer.contract.form</field>
+        <field name="model">customer.contract</field>
+        <field name="arch" type="xml">
+            <form string="عقد عميل">
+                <field name="can_edit_contract" invisible="1"/>
+                <header>
+                    <button name="action_activate"
+                            string="تفعيل العقد"
+                            type="object"
+                            class="btn-primary"
+                            invisible="state != 'draft'"
+                            groups="customer_contracts.group_contract_accountant,customer_contracts.group_contract_manager"/>
+                    <button name="action_open_record_term_wizard"
+                            string="تسجيل بند"
+                            type="object"
+                            class="btn-primary"
+                            invisible="state != 'running'"
+                            groups="customer_contracts.group_contract_accountant,customer_contracts.group_contract_manager"/>
+                    <button name="action_generate_periodic_credit_notes"
+                            string="توليد الإشعارات الدورية"
+                            type="object"
+                            class="btn-secondary"
+                            invisible="state != 'running'"
+                            groups="customer_contracts.group_contract_accountant,customer_contracts.group_contract_manager"/>
+                    <button name="action_create_amendment"
+                            string="عمل ملحق / تجديد"
+                            type="object"
+                            class="btn-secondary"
+                            invisible="state not in ('running', 'expired')"
+                            groups="customer_contracts.group_contract_sales_manager,customer_contracts.group_contract_accountant,customer_contracts.group_contract_manager"/>
+                    <button name="action_expire"
+                            string="تحويل لمنتهي"
+                            type="object"
+                            invisible="state != 'running'"
+                            groups="customer_contracts.group_contract_accountant,customer_contracts.group_contract_manager"/>
+                    <button name="action_cancel"
+                            string="إلغاء العقد"
+                            type="object"
+                            invisible="state not in ('draft', 'running')"
+                            confirm="هل أنت متأكد من إلغاء هذا العقد؟"
+                            groups="customer_contracts.group_contract_accountant,customer_contracts.group_contract_manager"/>
+                    <button name="action_reset_draft"
+                            string="إعادة لمسودة"
+                            type="object"
+                            invisible="state not in ('cancelled', 'expired')"
+                            groups="customer_contracts.group_contract_accountant,customer_contracts.group_contract_manager"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,running,expired"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_applied_journal_items"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="fa-list-alt"
+                                invisible="applied_journal_item_count == 0">
+                            <div class="o_form_field o_stat_info">
+                                <span class="o_stat_value">
+                                    <field name="total_applied_amount" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                                </span>
+                                <span class="o_stat_text">الخصومات المطبقة (<field name="applied_journal_item_count" class="oe_inline"/>)</span>
+                            </div>
+                        </button>
+                        <button name="action_view_credit_notes"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="fa-file-text-o"
+                                invisible="credit_note_count == 0">
+                            <field name="credit_note_count" widget="statinfo" string="إشعارات دائنة"/>
+                        </button>
+                        <button name="action_view_invoices"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="fa-pencil-square-o"
+                                invisible="invoice_count == 0">
+                            <field name="invoice_count" widget="statinfo" string="الفواتير"/>
+                        </button>
+                        <button name="action_view_sale_orders"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="fa-shopping-cart"
+                                invisible="sale_order_count == 0">
+                            <field name="sale_order_count" widget="statinfo" string="أوامر البيع"/>
+                        </button>
+                    </div>
+
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1>
+                            <field name="name" readonly="1"/>
+                        </h1>
+                        <field name="contract_title" placeholder="وصف العقد (مثال: عقد توريد 2027)..." readonly="not can_edit_contract"/>
+                    </div>
+
+                    <group>
+                        <group string="بيانات العميل والفترة">
+                            <field name="partner_id"
+                                   context="{'res_partner_search_mode': 'customer'}"
+                                   readonly="not can_edit_contract"/>
+                            <field name="branch_ids"
+                                   widget="many2many_tags"
+                                   placeholder="فارغ = كل الفروع"
+                                   readonly="not can_edit_contract"/>
+                            <field name="date_start" readonly="not can_edit_contract"/>
+                            <field name="date_end" readonly="not can_edit_contract"/>
+                            <field name="auto_renew" readonly="not can_edit_contract"/>
+                            <field name="previous_contract_id" readonly="not can_edit_contract"/>
+                        </group>
+                        <group string="الشروط التجارية والمالية">
+                            <field name="company_id" groups="base.group_multi_company" readonly="not can_edit_contract"/>
+                            <field name="currency_id" readonly="not can_edit_contract"/>
+                            <field name="payment_term_id" readonly="not can_edit_contract"/>
+                            <field name="pricelist_id" readonly="not can_edit_contract"/>
+                            <field name="user_id" widget="many2one_avatar_user" readonly="not can_edit_contract"/>
+                            <field name="annual_target" readonly="not can_edit_contract"/>
+                            <field name="analytic_distribution"
+                                   widget="analytic_distribution"
+                                   groups="analytic.group_analytic_accounting"
+                                   readonly="not can_edit_contract"/>
+                        </group>
+                    </group>
+
+                    <group string="ملخص الالتزامات والخصومات">
+                        <group>
+                            <field name="total_invoice_discount_pct" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="total_annual_fixed_commitments" readonly="1"/>
+                        </group>
+                    </group>
+
+                    <notebook>
+                        <page name="contract_lines" string="بنود العقد">
+                            <field name="line_ids" readonly="not can_edit_contract">
+                                <list editable="bottom">
+                                    <field name="company_id" column_invisible="1"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                    <field name="contract_state" column_invisible="1"/>
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="term_id" options="{'no_create': True}"/>
+                                    <field name="value_type"/>
+                                    <field name="rate"
+                                           invisible="value_type != 'percentage'"
+                                           required="value_type == 'percentage'"/>
+                                    <field name="fixed_amount"
+                                           invisible="value_type != 'fixed'"
+                                           required="value_type == 'fixed'"/>
+                                    <field name="date_from"/>
+                                    <field name="date_to"/>
+                                    <field name="category" optional="show"/>
+                                    <field name="application_method" optional="show"/>
+                                    <field name="frequency" optional="show"/>
+                                    <field name="is_target_based" optional="hide"/>
+                                    <field name="target_amount" invisible="not is_target_based" optional="hide"/>
+                                    <field name="subject_to_vat_14" optional="hide"/>
+                                    <field name="account_id" optional="show"/>
+                                    <field name="analytic_distribution"
+                                           widget="analytic_distribution"
+                                           groups="analytic.group_analytic_accounting"
+                                           optional="hide"/>
+                                    <field name="applied_amount" string="قيمتها (المطبّق)" sum="الإجمالي المطبّق"/>
+                                    <field name="remaining_amount" optional="show" sum="المتبقي"/>
+                                    <field name="source_reference" optional="hide"/>
+                                    <field name="notes" optional="show"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page name="signed_attachment" string="صورة العقد الموقعة">
+                            <group>
+                                <field name="signed_contract_filename" invisible="1"/>
+                                <field name="signed_contract_file"
+                                       widget="pdf_viewer"
+                                       filename="signed_contract_filename"
+                                       readonly="not can_edit_contract"/>
+                            </group>
+                        </page>
+                        <page name="notes_page" string="ملاحظات">
+                            <field name="notes" placeholder="ملاحظات وتفاصيل إضافية عن العقد..." readonly="not can_edit_contract"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_customer_contract_search" model="ir.ui.view">
+        <field name="name">customer.contract.search</field>
+        <field name="model">customer.contract</field>
+        <field name="arch" type="xml">
+            <search string="بحث في عقود العملاء">
+                <field name="name"/>
+                <field name="contract_title"/>
+                <field name="partner_id"/>
+                <field name="user_id"/>
+                <filter name="draft" string="مسودة" domain="[('state', '=', 'draft')]"/>
+                <filter name="running" string="ساري" domain="[('state', '=', 'running')]"/>
+                <filter name="expired" string="منتهي" domain="[('state', '=', 'expired')]"/>
+                <filter name="cancelled" string="ملغي" domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="expiring_soon"
+                        string="ينتهي خلال 30 يوم"
+                        domain="[('state', '=', 'running'), ('date_end', '&gt;=', context_today().strftime('%Y-%m-%d')), ('date_end', '&lt;=', (context_today() + relativedelta(days=30)).strftime('%Y-%m-%d'))]"/>
+                <filter name="auto_renew" string="تجديد تلقائي" domain="[('auto_renew', '=', True)]"/>
+                <group>
+                    <filter name="group_partner" string="العميل" domain="[]" context="{'group_by': 'partner_id'}"/>
+                    <filter name="group_state" string="الحالة" domain="[]" context="{'group_by': 'state'}"/>
+                    <filter name="group_user" string="المندوب" domain="[]" context="{'group_by': 'user_id'}"/>
+                    <filter name="group_date_end" string="تاريخ النهاية" domain="[]" context="{'group_by': 'date_end:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_customer_contract" model="ir.actions.act_window">
+        <field name="name">عقود العملاء</field>
+        <field name="res_model">customer.contract</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_customer_contract_search"/>
+    </record>
+</odoo>

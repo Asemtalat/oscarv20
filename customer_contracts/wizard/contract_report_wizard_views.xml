@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_customer_contract_report_wizard_form" model="ir.ui.view">
+        <field name="name">customer.contract.report.wizard.form</field>
+        <field name="model">customer.contract.report.wizard</field>
+        <field name="arch" type="xml">
+            <form string="تقرير عقود العملاء وصافي الربحية" create="false" delete="false">
+                <field name="company_id" invisible="1"/>
+                <field name="currency_id" invisible="1"/>
+                <header>
+                    <button name="action_generate_report" string="تحديث التقرير" type="object" class="btn-primary"/>
+                    <button name="action_print_pdf" string="طباعة PDF" type="object" class="btn-secondary"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                        </group>
+                        <group>
+                            <field name="partner_id" options="{'no_create': True}"/>
+                            <field name="contract_id" options="{'no_create': True}"/>
+                        </group>
+                    </group>
+
+                    <group string="ملخص الفترة">
+                        <group>
+                            <field name="total_gross_sales"/>
+                            <field name="total_returns"/>
+                            <field name="total_net_sales"/>
+                            <field name="total_invoice_discounts"/>
+                        </group>
+                        <group>
+                            <field name="total_expected_terms"/>
+                            <field name="total_actual_terms"/>
+                            <field name="net_realized_sales" class="fw-bold"/>
+                            <field name="discount_pct_of_sales"/>
+                        </group>
+                    </group>
+
+                    <notebook>
+                        <page name="terms_comparison" string="المتوقع مقابل المسجل فعلاً">
+                            <field name="summary_line_ids" readonly="1">
+                                <list>
+                                    <field name="currency_id" column_invisible="1"/>
+                                    <field name="partner_id"/>
+                                    <field name="contract_id"/>
+                                    <field name="term_id"/>
+                                    <field name="category"/>
+                                    <field name="application_method"/>
+                                    <field name="expected_amount" sum="الإجمالي المتوقع"/>
+                                    <field name="actual_amount" sum="الإجمالي الفعلي"/>
+                                    <field name="variance_amount" sum="إجمالي الفرق"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page name="invoices_discounts" string="فواتير العميل والخصومات المطبقة">
+                            <field name="invoice_line_ids" readonly="1">
+                                <list>
+                                    <field name="currency_id" column_invisible="1"/>
+                                    <field name="partner_id"/>
+                                    <field name="contract_id"/>
+                                    <field name="move_id"/>
+                                    <field name="invoice_date"/>
+                                    <field name="move_type"/>
+                                    <field name="gross_amount" sum="إجمالي قبل الخصم"/>
+                                    <field name="invoice_discount_amount" sum="خصم الفاتورة"/>
+                                    <field name="net_invoiced_amount" sum="صافي الفاتورة"/>
+                                    <field name="collection_discount_amount" sum="خصم التحصيل"/>
+                                    <field name="discount_details"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_customer_contract_report_wizard" model="ir.actions.act_window">
+        <field name="name">تقرير تحليل عقود العملاء</field>
+        <field name="res_model">customer.contract.report.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">current</field>
+    </record>
+
+    <record id="view_customer_contract_pending_term_report_list" model="ir.ui.view">
+        <field name="name">customer.contract.pending.term.report.list</field>
+        <field name="model">customer.contract.pending.term.report</field>
+        <field name="arch" type="xml">
+            <list string="بنود متوقعة لم تُسجّل بعد" create="0" edit="0">
+                <field name="currency_id" column_invisible="1"/>
+                <field name="partner_id"/>
+                <field name="contract_id"/>
+                <field name="term_id"/>
+                <field name="application_method"/>
+                <field name="period_start"/>
+                <field name="period_end"/>
+                <field name="expected_amount" sum="الإجمالي المتوقع"/>
+                <field name="applied_amount" sum="المسجل فعلاً"/>
+                <field name="pending_amount" sum="المتبقي غير مسجل"/>
+                <button name="action_create_draft_credit_note"
+                        type="object"
+                        string="إصدار إشعار مسودة"
+                        class="btn-link"
+                        groups="customer_contracts.group_contract_accountant,customer_contracts.group_contract_manager"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_customer_contract_pending_terms_server" model="ir.actions.server">
+        <field name="name">بنود متوقعة لم تُسجّل بعد</field>
+        <field name="model_id" ref="model_customer_contract_pending_term_report"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_open_pending_terms()</field>
+    </record>
+</odoo>
+

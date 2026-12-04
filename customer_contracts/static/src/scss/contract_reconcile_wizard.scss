@@ -1,0 +1,92 @@
+.o_customer_contracts_reco_mode_bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.o_customer_contracts_reco_new_badge {
+    padding: 3px 8px;
+    border: 1px solid rgba(135, 90, 123, 0.35);
+    border-radius: 999px;
+    background-color: rgba(135, 90, 123, 0.14);
+    color: var(--o-brand-odoo, #875a7b);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.o_customer_contracts_contract_panel {
+    margin-bottom: 16px;
+    padding: 14px 16px;
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 10px;
+    background-color: var(--o-view-background-color, rgba(135, 90, 123, 0.03));
+}
+
+.o_customer_contracts_contract_panel_header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border-color, #dee2e6);
+    font-weight: 700;
+}
+
+.o_customer_contracts_contract_kpi_row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.o_customer_contracts_contract_kpi_box {
+    padding: 10px 12px;
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 8px;
+    background-color: rgba(127, 127, 127, 0.05);
+}
+
+.o_customer_contracts_contract_kpi_box_ok {
+    border-color: rgba(25, 135, 84, 0.45);
+    background-color: rgba(25, 135, 84, 0.10);
+}
+
+.o_customer_contracts_contract_kpi_box_warn {
+    border-color: rgba(220, 53, 69, 0.45);
+    background-color: rgba(220, 53, 69, 0.08);
+}
+
+.o_customer_contracts_contract_kpi_label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+    opacity: 0.8;
+}
+
+.o_customer_contracts_contract_kpi_value {
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.o_customer_contracts_entry_preview {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-color, #dee2e6);
+}
+
+.o_customer_contracts_entry_preview_header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-weight: 700;
+}
+
+@media (max-width: 768px) {
+    .o_customer_contracts_contract_kpi_row {
+        grid-template-columns: 1fr;
+    }
+}
+

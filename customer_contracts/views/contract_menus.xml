@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_customer_contracts_root"
+              name="عقود العملاء"
+              sequence="35"
+              groups="customer_contracts.group_contract_sales_user"/>
+
+    <menuitem id="menu_customer_contracts_main"
+              name="العقود"
+              parent="menu_customer_contracts_root"
+              sequence="10"/>
+
+    <menuitem id="menu_customer_contracts_list"
+              name="عقود العملاء"
+              parent="menu_customer_contracts_main"
+              action="action_customer_contract"
+              sequence="10"/>
+
+    <menuitem id="menu_customer_contracts_expiring_soon"
+              name="عقود ستنتهي خلال 30 يوم"
+              parent="menu_customer_contracts_main"
+              action="action_customer_contracts_expiring_soon"
+              sequence="20"/>
+
+    <menuitem id="menu_customer_contracts_reports"
+              name="التقارير"
+              parent="menu_customer_contracts_root"
+              sequence="20"/>
+
+    <menuitem id="menu_customer_contract_analysis_report"
+              name="تقرير تحليل العقود وصافي المبيعات"
+              parent="menu_customer_contracts_reports"
+              action="action_customer_contract_report_wizard"
+              sequence="10"/>
+
+    <menuitem id="menu_customer_contract_pending_terms"
+              name="بنود متوقعة لم تُسجّل بعد"
+              parent="menu_customer_contracts_reports"
+              action="action_customer_contract_pending_terms_server"
+              sequence="20"/>
+
+    <menuitem id="menu_customer_contract_applied_discounts"
+              name="تحليل خصومات العقود المطبقة"
+              parent="menu_customer_contracts_reports"
+              action="action_customer_contract_applied_discounts_report"
+              sequence="30"/>
+
+    <menuitem id="menu_customer_contracts_config"
+              name="الإعدادات"
+              parent="menu_customer_contracts_root"
+              sequence="30"/>
+
+    <menuitem id="menu_customer_contract_terms_master"
+              name="بنود العقود الأساسية (Master)"
+              parent="menu_customer_contracts_config"
+              action="action_customer_contract_term"
+              sequence="10"/>
+
+    <menuitem id="menu_customer_contract_settings"
+              name="إعدادات الضرائب والحسابات"
+              parent="menu_customer_contracts_config"
+              action="account.action_account_config"
+              sequence="20"
+              groups="base.group_system"/>
+</odoo>

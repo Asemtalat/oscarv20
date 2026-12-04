@@ -1,0 +1,41 @@
+{
+    'name': 'عقود العملاء | Customer Contracts',
+    'version': '20.0.1.0.0',
+    'category': 'Sales/Accounting',
+    'summary': 'إدارة عقود العملاء والسلاسل، البنود المالية، الخصومات التلقائية، الإشعارات الدائنة الدورية، وخصومات التحصيل والتسوية',
+    'author': 'Custom',
+    'license': 'LGPL-3',
+    'depends': [
+        'sale',
+        'account_accountant',
+        'analytic',
+    ],
+    'data': [
+        'security/contract_security.xml',
+        'security/ir.access.csv',
+        'data/ir_sequence_data.xml',
+        'data/ir_cron_data.xml',
+        'data/contract_term_data.xml',
+        'wizard/record_term_wizard_views.xml',
+        'wizard/account_reconcile_wizard_views.xml',
+        'wizard/account_payment_register_views.xml',
+        'wizard/contract_report_wizard_views.xml',
+        'report/contract_report_templates.xml',
+        'report/contract_report_views.xml',
+        'views/contract_term_views.xml',
+        'views/contract_views.xml',
+        'views/res_partner_views.xml',
+        'views/res_config_settings_views.xml',
+        'views/sale_order_views.xml',
+        'views/account_move_views.xml',
+        'views/contract_menus.xml',
+    ],
+    'assets': {
+        'web.assets_backend': [
+            'customer_contracts/static/src/scss/contract_reconcile_wizard.scss',
+        ],
+    },
+    'installable': True,
+    'application': True,
+}
+

@@ -1,0 +1,556 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="contract_term_01" model="customer.contract.term">
+        <field name="sequence">1</field>
+        <field name="code">TERM-01</field>
+        <field name="name">خصم على الفاتورة</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">commercial_discount</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_invoice_line</field>
+        <field name="default_frequency">once</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_02" model="customer.contract.term">
+        <field name="sequence">2</field>
+        <field name="code">TERM-02</field>
+        <field name="name">خصم سنوى</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">commercial_discount</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">periodic_credit_note</field>
+        <field name="default_frequency">yearly</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_03" model="customer.contract.term">
+        <field name="sequence">3</field>
+        <field name="code">TERM-03</field>
+        <field name="name">افتتاح فرع جديد</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">fees_services</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_occurrence</field>
+        <field name="default_frequency">once</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_04" model="customer.contract.term">
+        <field name="sequence">4</field>
+        <field name="code">TERM-04</field>
+        <field name="name">رسوم ادارية</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">fees_services</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_occurrence</field>
+        <field name="default_frequency">once</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_05" model="customer.contract.term">
+        <field name="sequence">5</field>
+        <field name="code">TERM-05</field>
+        <field name="name">تجديد عقد</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">fees_services</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_occurrence</field>
+        <field name="default_frequency">once</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_06" model="customer.contract.term">
+        <field name="sequence">6</field>
+        <field name="code">TERM-06</field>
+        <field name="name">مجلات</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">advertising_marketing</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_occurrence</field>
+        <field name="default_frequency">once</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_07" model="customer.contract.term">
+        <field name="sequence">7</field>
+        <field name="code">TERM-07</field>
+        <field name="name">صفحة فى مجلة</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">advertising_marketing</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_occurrence</field>
+        <field name="default_frequency">once</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_08" model="customer.contract.term">
+        <field name="sequence">8</field>
+        <field name="code">TERM-08</field>
+        <field name="name">نصف صفحة فى مجلة</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">advertising_marketing</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_occurrence</field>
+        <field name="default_frequency">once</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_09" model="customer.contract.term">
+        <field name="sequence">9</field>
+        <field name="code">TERM-09</field>
+        <field name="name">ربع صفحة فى مجلة</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">advertising_marketing</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_occurrence</field>
+        <field name="default_frequency">once</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_10" model="customer.contract.term">
+        <field name="sequence">10</field>
+        <field name="code">TERM-10</field>
+        <field name="name">صورة فى مجلة</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">advertising_marketing</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_occurrence</field>
+        <field name="default_frequency">once</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_11" model="customer.contract.term">
+        <field name="sequence">11</field>
+        <field name="code">TERM-11</field>
+        <field name="name">خصم ايجارات</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">space_rental</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">periodic_credit_note</field>
+        <field name="default_frequency">monthly</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_12" model="customer.contract.term">
+        <field name="sequence">12</field>
+        <field name="code">TERM-12</field>
+        <field name="name">تكويد صنف</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">fees_services</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_occurrence</field>
+        <field name="default_frequency">once</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_13" model="customer.contract.term">
+        <field name="sequence">13</field>
+        <field name="code">TERM-13</field>
+        <field name="name">خصم تحقيق تارجت</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">commercial_discount</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">periodic_credit_note</field>
+        <field name="default_frequency">yearly</field>
+        <field name="is_target_based" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_14" model="customer.contract.term">
+        <field name="sequence">14</field>
+        <field name="code">TERM-14</field>
+        <field name="name">خصم مسحوبات شهرى</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">commercial_discount</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">periodic_credit_note</field>
+        <field name="default_frequency">monthly</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_15" model="customer.contract.term">
+        <field name="sequence">15</field>
+        <field name="code">TERM-15</field>
+        <field name="name">خصم ايجار شاشة</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">space_rental</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">periodic_credit_note</field>
+        <field name="default_frequency">monthly</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_16" model="customer.contract.term">
+        <field name="sequence">16</field>
+        <field name="code">TERM-16</field>
+        <field name="name">خصم شيك</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">commercial_discount</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_collection</field>
+        <field name="default_frequency">once</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_17" model="customer.contract.term">
+        <field name="sequence">17</field>
+        <field name="code">TERM-17</field>
+        <field name="name">خصم صرف</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">commercial_discount</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_collection</field>
+        <field name="default_frequency">once</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_18" model="customer.contract.term">
+        <field name="sequence">18</field>
+        <field name="code">TERM-18</field>
+        <field name="name">خصم عند التحصيل</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">commercial_discount</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_collection</field>
+        <field name="default_frequency">once</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_19" model="customer.contract.term">
+        <field name="sequence">19</field>
+        <field name="code">TERM-19</field>
+        <field name="name">خصم ابلكيشن</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">advertising_marketing</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_occurrence</field>
+        <field name="default_frequency">once</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_20" model="customer.contract.term">
+        <field name="sequence">20</field>
+        <field name="code">TERM-20</field>
+        <field name="name">خصم الولاء</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">commercial_discount</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">periodic_credit_note</field>
+        <field name="default_frequency">monthly</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_21" model="customer.contract.term">
+        <field name="sequence">21</field>
+        <field name="code">TERM-21</field>
+        <field name="name">خصم ايجار استاند</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">space_rental</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">periodic_credit_note</field>
+        <field name="default_frequency">monthly</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_22" model="customer.contract.term">
+        <field name="sequence">22</field>
+        <field name="code">TERM-22</field>
+        <field name="name">ايجار جندولة</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">space_rental</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">periodic_credit_note</field>
+        <field name="default_frequency">monthly</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_23" model="customer.contract.term">
+        <field name="sequence">23</field>
+        <field name="code">TERM-23</field>
+        <field name="name">ايجار فلور</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">space_rental</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">periodic_credit_note</field>
+        <field name="default_frequency">monthly</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_24" model="customer.contract.term">
+        <field name="sequence">24</field>
+        <field name="code">TERM-24</field>
+        <field name="name">ايجار رف</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">space_rental</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">periodic_credit_note</field>
+        <field name="default_frequency">monthly</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_25" model="customer.contract.term">
+        <field name="sequence">25</field>
+        <field name="code">TERM-25</field>
+        <field name="name">خصم عيد اضحى</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">seasonal_discount</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_invoice_line</field>
+        <field name="default_frequency">once</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_26" model="customer.contract.term">
+        <field name="sequence">26</field>
+        <field name="code">TERM-26</field>
+        <field name="name">خصم عيد فطر</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">seasonal_discount</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_invoice_line</field>
+        <field name="default_frequency">once</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_27" model="customer.contract.term">
+        <field name="sequence">27</field>
+        <field name="code">TERM-27</field>
+        <field name="name">خصم راس السنة</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">seasonal_discount</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_invoice_line</field>
+        <field name="default_frequency">once</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_28" model="customer.contract.term">
+        <field name="sequence">28</field>
+        <field name="code">TERM-28</field>
+        <field name="name">خصم عيد ميلاد الماركت</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">seasonal_discount</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_invoice_line</field>
+        <field name="default_frequency">once</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_29" model="customer.contract.term">
+        <field name="sequence">29</field>
+        <field name="code">TERM-29</field>
+        <field name="name">اعلانات</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">advertising_marketing</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_occurrence</field>
+        <field name="default_frequency">once</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_30" model="customer.contract.term">
+        <field name="sequence">30</field>
+        <field name="code">TERM-30</field>
+        <field name="name">خصم رمضان</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">seasonal_discount</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_invoice_line</field>
+        <field name="default_frequency">once</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_31" model="customer.contract.term">
+        <field name="sequence">31</field>
+        <field name="code">TERM-31</field>
+        <field name="name">خصم توسع الشركة</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">fees_services</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_occurrence</field>
+        <field name="default_frequency">once</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_32" model="customer.contract.term">
+        <field name="sequence">32</field>
+        <field name="code">TERM-32</field>
+        <field name="name">خصم ستاند منى</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">space_rental</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">periodic_credit_note</field>
+        <field name="default_frequency">monthly</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_33" model="customer.contract.term">
+        <field name="sequence">33</field>
+        <field name="code">TERM-33</field>
+        <field name="name">الجمعة الخضراء</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">seasonal_discount</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_invoice_line</field>
+        <field name="default_frequency">once</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_34" model="customer.contract.term">
+        <field name="sequence">34</field>
+        <field name="code">TERM-34</field>
+        <field name="name">تكويد قائمة</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">fees_services</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_occurrence</field>
+        <field name="default_frequency">once</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_35" model="customer.contract.term">
+        <field name="sequence">35</field>
+        <field name="code">TERM-35</field>
+        <field name="name">خصم حافز شهرى</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">commercial_discount</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">periodic_credit_note</field>
+        <field name="default_frequency">monthly</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_36" model="customer.contract.term">
+        <field name="sequence">36</field>
+        <field name="code">TERM-36</field>
+        <field name="name">نسبه خصم ميزانية تسويقية</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">advertising_marketing</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">periodic_credit_note</field>
+        <field name="default_frequency">quarterly</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_37" model="customer.contract.term">
+        <field name="sequence">37</field>
+        <field name="code">TERM-37</field>
+        <field name="name">خصم غرامة عدم توريد اوردر بالكامل</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">penalty</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_occurrence</field>
+        <field name="default_frequency">once</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_38" model="customer.contract.term">
+        <field name="sequence">38</field>
+        <field name="code">TERM-38</field>
+        <field name="name">خصم عدم توريد صنف</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">penalty</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_occurrence</field>
+        <field name="default_frequency">once</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_39" model="customer.contract.term">
+        <field name="sequence">39</field>
+        <field name="code">TERM-39</field>
+        <field name="name">خصم غرامة تاخير توريد</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">penalty</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_occurrence</field>
+        <field name="default_frequency">once</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_40" model="customer.contract.term">
+        <field name="sequence">40</field>
+        <field name="code">TERM-40</field>
+        <field name="name">خصم تعين منسق خارجى</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">fees_services</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">periodic_credit_note</field>
+        <field name="default_frequency">monthly</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_41" model="customer.contract.term">
+        <field name="sequence">41</field>
+        <field name="code">TERM-41</field>
+        <field name="name">خصم مسموح به</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">settlement</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_collection</field>
+        <field name="default_frequency">once</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_42" model="customer.contract.term">
+        <field name="sequence">42</field>
+        <field name="code">TERM-42</field>
+        <field name="name">خصم تسوية</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">settlement</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_collection</field>
+        <field name="default_frequency">once</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_43" model="customer.contract.term">
+        <field name="sequence">43</field>
+        <field name="code">TERM-43</field>
+        <field name="name">خصم 1% ضريبة ارباح تجارية وصناعية</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">tax</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">withholding_tax</field>
+        <field name="default_frequency">once</field>
+        <field name="is_withholding_1" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="contract_term_44" model="customer.contract.term">
+        <field name="sequence">44</field>
+        <field name="code">TERM-44</field>
+        <field name="name">خصم 14% ضريبة على الخصم</field>
+        <field name="calculation_basis">collected_amount</field>
+        <field name="category">tax</field>
+        <field name="calculation_method">both</field>
+        <field name="application_method">on_occurrence</field>
+        <field name="default_frequency">once</field>
+        <field name="subject_to_vat_14" eval="True"/>
+        <field name="company_id" eval="False"/>
+    </record>
+</odoo>
+
