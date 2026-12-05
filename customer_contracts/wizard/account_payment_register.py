@@ -304,6 +304,13 @@ class AccountPaymentRegister(models.TransientModel):
                 vals['contract_id'] = self.contract_id.id
             return vals
 
+        used_lines = selected.mapped('contract_line_id').filtered(lambda l: l.state == 'used')
+        if used_lines:
+            raise UserError(self.env._(
+                "لا يمكن استخدام بند العقد (%s) لأنه تم استخدامه مسبقاً.",
+                ', '.join(used_lines.mapped('term_id.name')),
+            ))
+
         payment_vals = {
             'date': self.payment_date,
             'amount': self.amount,

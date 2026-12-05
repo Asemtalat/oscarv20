@@ -575,6 +575,13 @@ class AccountReconcileWizard(models.TransientModel):
         if not selected:
             return super()._create_write_off_lines(partner=partner)
 
+        used_lines = selected.mapped('contract_line_id').filtered(lambda l: l.state == 'used')
+        if used_lines:
+            raise UserError(self.env._(
+                "لا يمكن استخدام بند العقد (%s) لأنه تم استخدامه مسبقاً.",
+                ', '.join(used_lines.mapped('term_id.name')),
+            ))
+
         if not partner:
             partner = self.env['res.partner']
         to_partner = self.to_partner_id if self.is_rec_pay_account else partner

@@ -1,4 +1,5 @@
 from odoo import api, fields, models
+from odoo.exceptions import UserError
 
 
 class AccountMove(models.Model):
@@ -71,6 +72,28 @@ class AccountMove(models.Model):
             for line in move.invoice_line_ids:
                 if line.display_type == 'product' and line.product_id and not line.sale_line_ids and not line.discount:
                     line.discount = disc_pct
+
+    def _post(self, soft=True):
+        seen_single_use_lines = set()
+        for move in self:
+            move_single_use_lines = set()
+            for aml in move.line_ids:
+                cline = aml.contract_line_id
+                if (
+                    not cline
+                    or aml.tax_line_id
+                    or aml.account_id.account_type in ('asset_receivable', 'liability_payable')
+                    or not cline._is_single_use_line()
+                ):
+                    continue
+                if cline.state == 'used' or cline.id in seen_single_use_lines:
+                    raise UserError(self.env._(
+                        "لا يمكن ترحيل القيد لأن بند العقد (%s) تم استخدامه مسبقاً (حالة البند: مستخدم).",
+                        cline.term_id.name,
+                    ))
+                move_single_use_lines.add(cline.id)
+            seen_single_use_lines |= move_single_use_lines
+        return super()._post(soft=soft)
 
 
 class AccountMoveLine(models.Model):

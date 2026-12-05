@@ -270,6 +270,44 @@ class TestCustomerContracts(AccountTestInvoicingCommon):
         self.assertEqual(line_gondola.applied_amount, 1500.0)
         self.assertEqual(line_gondola.remaining_amount, 0.0)
         self.assertEqual(contract.total_applied_amount, 3000.0)
+        self.assertEqual(line_coll.state, 'used')
+        self.assertEqual(line_gondola.state, 'used')
+
+        # Used lines must be excluded from new Write-Off wizards and invoice-line discounts remain reusable
+        self.assertEqual(
+            contract.line_ids.filtered(lambda l: l.term_id == self.term_invoice_disc).state,
+            'unused',
+        )
+        inv2 = self.env['account.move'].create({
+            'move_type': 'out_invoice',
+            'partner_id': self.partner.id,
+            'invoice_date': date(2027, 3, 15),
+            'invoice_line_ids': [
+                Command.create({
+                    'name': 'بضاعة 2',
+                    'account_id': self.company_data['default_account_revenue'].id,
+                    'quantity': 1.0,
+                    'price_unit': 5000.0,
+                    'tax_ids': [Command.clear()],
+                }),
+            ],
+        })
+        inv2.action_post()
+        wiz2 = self.env['account.reconcile.wizard'].with_context(
+            active_model='account.move.line',
+            active_ids=inv2.line_ids.filtered(lambda l: l.account_id.account_type == 'asset_receivable').ids,
+        ).create({})
+        self.assertFalse(wiz2.contract_term_line_ids)
+        # Creating a manual stale reconcile line referencing a used contract line must be blocked
+        wiz2.contract_term_line_ids = [Command.create({
+            'apply': True,
+            'contract_line_id': line_coll.id,
+            'amount': 500.0,
+            'account_id': self.expense_discount_acc.id,
+        })]
+        wiz2.contract_terms_badge = 'contract_terms'
+        with self.assertRaises(UserError):
+            wiz2.reconcile()
 
     def test_04_register_payment_group_split_and_periodic_credit_notes(self):
         """Test Register Payment multi-invoice split and Periodic Credit Notes target check."""
@@ -359,6 +397,14 @@ class TestCustomerContracts(AccountTestInvoicingCommon):
         self.assertEqual(len(payments), 1)
         self.assertEqual(inv1.payment_state, 'paid')
         self.assertEqual(inv2.payment_state, 'paid')
+        self.assertTrue(all(
+            l.state == 'used'
+            for l in contract.line_ids.filtered(lambda x: x.application_method in ('on_collection', 'withholding_tax'))
+        ))
+        self.assertEqual(
+            contract.line_ids.filtered(lambda x: x.application_method == 'periodic_credit_note').state,
+            'unused',
+        )
 
         # Test Periodic Draft Credit Note generation (target 400k met with 500k sales)
         created_cns = contract._generate_periodic_credit_notes(include_ongoing=True)
@@ -369,6 +415,31 @@ class TestCustomerContracts(AccountTestInvoicingCommon):
         # Idempotent: calling again does not duplicate
         created_again = contract._generate_periodic_credit_notes(include_ongoing=True)
         self.assertFalse(created_again)
+
+        # Subsequent invoice payment register should hide already-used collection lines
+        inv3 = self.env['account.move'].create({
+            'move_type': 'out_invoice',
+            'partner_id': self.partner.id,
+            'invoice_date': date(2027, 6, 1),
+            'invoice_line_ids': [
+                Command.create({
+                    'name': 'فاتورة 3',
+                    'account_id': self.company_data['default_account_revenue'].id,
+                    'quantity': 1.0,
+                    'price_unit': 50000.0,
+                    'tax_ids': [Command.clear()],
+                }),
+            ],
+        })
+        inv3.action_post()
+        reg_wizard2 = self.env['account.payment.register'].with_context(
+            active_model='account.move',
+            active_ids=inv3.ids,
+        ).create({
+            'payment_date': date(2027, 6, 5),
+            'journal_id': self.company_data['default_journal_bank'].id,
+        })
+        self.assertFalse(reg_wizard2.contract_discount_line_ids)
 
     def test_05_record_term_wizard_amendment_and_cron(self):
         """Test on-occurrence wizard, contract amendment copy, and daily expiry/renewal cron."""
@@ -406,6 +477,20 @@ class TestCustomerContracts(AccountTestInvoicingCommon):
         self.assertEqual(cn.state, 'draft')
         self.assertEqual(cn.amount_untaxed, 2500.0)
         self.assertEqual(len(contract.line_ids), 2)
+        occ_line = contract.line_ids.filtered(lambda l: l.is_on_occurrence)
+        self.assertEqual(occ_line.state, 'unused')
+        cn.action_post()
+        self.assertEqual(occ_line.state, 'used')
+        # Resetting to draft/cancelling reverts state to unused so it can be corrected and reposted
+        cn.button_draft()
+        self.assertEqual(occ_line.state, 'unused')
+        cn.action_post()
+        self.assertEqual(occ_line.state, 'used')
+        # Duplicate credit note reusing the same single-use line cannot be posted
+        dup_cn = cn.copy({'contract_line_id': occ_line.id})
+        dup_cn.invoice_line_ids.write({'contract_line_id': occ_line.id})
+        with self.assertRaises(UserError):
+            dup_cn.action_post()
 
         amendment_action = contract.action_create_amendment()
         amendment = self.env['customer.contract'].browse(amendment_action['res_id'])

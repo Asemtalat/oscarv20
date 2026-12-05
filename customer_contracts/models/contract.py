@@ -620,7 +620,10 @@ class CustomerContract(models.Model):
         self.ensure_one()
         target_date = target_date or fields.Date.context_today(self)
         collection_lines = self.line_ids.filtered(
-            lambda l: l.application_method in ('on_collection', 'withholding_tax')
+            lambda l: (
+                l.application_method in ('on_collection', 'withholding_tax')
+                and l.state != 'used'
+            )
         )
         dated_lines = collection_lines.filtered(
             lambda l: (not l.date_from or l.date_from <= target_date)
@@ -902,6 +905,17 @@ class CustomerContractLine(models.Model):
         compute='_compute_applied_amounts',
         store=True,
     )
+    state = fields.Selection(
+        selection=[
+            ('unused', 'غير مستخدم'),
+            ('used', 'مستخدم'),
+        ],
+        string='الحالة',
+        compute='_compute_usage_state',
+        store=True,
+        default='unused',
+        index=True,
+    )
 
     _rate_range_check = models.Constraint(
         "CHECK (rate >= 0 AND rate <= 100)",
@@ -968,6 +982,35 @@ class CustomerContractLine(models.Model):
                 line.remaining_amount = line.fixed_amount - line.applied_amount
             else:
                 line.remaining_amount = 0.0
+
+    def _is_single_use_line(self):
+        self.ensure_one()
+        return (
+            self.application_method in ('on_collection', 'withholding_tax', 'on_occurrence')
+            or (self.application_method == 'periodic_credit_note' and self.frequency == 'once')
+        )
+
+    @api.depends(
+        'application_method',
+        'frequency',
+        'journal_line_ids',
+        'journal_line_ids.parent_state',
+        'journal_line_ids.tax_line_id',
+        'journal_line_ids.account_id.account_type',
+    )
+    def _compute_usage_state(self):
+        for line in self:
+            if not line._is_single_use_line():
+                line.state = 'unused'
+                continue
+            posted_uses = line.journal_line_ids.filtered(
+                lambda aml: (
+                    aml.parent_state == 'posted'
+                    and not aml.tax_line_id
+                    and aml.account_id.account_type not in ('asset_receivable', 'liability_payable')
+                )
+            )
+            line.state = 'used' if posted_uses else 'unused'
 
     @api.onchange('term_id')
     def _onchange_term_id(self):
@@ -1051,7 +1094,7 @@ class CustomerContractLine(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
-        computed_only = {'applied_amount', 'remaining_amount'}
+        computed_only = {'applied_amount', 'remaining_amount', 'state'}
         if (
             not self.env.context.get('skip_contract_lock_check')
             and not self.env.su
