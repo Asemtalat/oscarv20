@@ -113,7 +113,9 @@ class StockMove(models.Model):
         ):
             default["purchase_request_allocation_ids"] = []
             new_move_qty = default.get("product_uom_qty") or self.product_uom_qty
-            rounding = self.product_id.uom_id.rounding
+            precision_digits = self.env["decimal.precision"].precision_get(
+                "Product Unit"
+            )
             for alloc in self.purchase_request_allocation_ids.filtered(
                 "open_product_qty"
             ):
@@ -121,11 +123,13 @@ class StockMove(models.Model):
                     float_compare(
                         new_move_qty,
                         0,
-                        precision_rounding=self.product_id.uom_id.rounding,
+                        precision_digits=precision_digits,
                     )
                     <= 0
                     or float_compare(
-                        alloc.open_product_qty, 0, precision_rounding=rounding
+                        alloc.open_product_qty,
+                        0,
+                        precision_digits=precision_digits,
                     )
                     <= 0
                 ):

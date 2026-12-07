@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_employee_form_rep_api" model="ir.ui.view">
+        <field name="name">hr.employee.form.rep.api</field>
+        <field name="model">hr.employee</field>
+        <field name="inherit_id" ref="hr.view_employee_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page name="mobile_app" string="Mobile App">
+                    <group string="Representatives App Provisioning">
+                        <group>
+                            <field name="app_role"/>
+                            <field name="app_supervisor_id" invisible="app_role != 'representative'"/>
+                        </group>
+                        <group>
+                            <field name="app_warehouse_id" invisible="not app_role"/>
+                            <field name="app_journal_id" invisible="not app_role"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_employee_tree_rep_api" model="ir.ui.view">
+        <field name="name">hr.employee.list.rep.api</field>
+        <field name="model">hr.employee</field>
+        <field name="inherit_id" ref="hr.view_employee_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='job_title']" position="after">
+                <field name="app_role" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>
