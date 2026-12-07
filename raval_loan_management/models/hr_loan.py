@@ -79,15 +79,20 @@ class HrLoan(models.Model):
                                      compute='_compute_loan_amount',
                                      help="Total paid amount")
     state = fields.Selection([
-        ('draft', 'Draft'), ('waiting_approval_1', 'Submitted'),
-        ('approve', 'Approved'), ('refuse', 'Refused'), ('cancel', 'Canceled'),
+        ('draft', 'Draft'),
+        ('waiting_approval_1', 'Submitted'),
+        ('approve', 'Approved'),
+        ('paid', 'Paid'),
+        ('refuse', 'Refused'),
+        ('cancel', 'Canceled'),
     ], string="State", help="states of loan request", default='draft',
         tracking=True, copy=False, )
-    
-    
+
     payment_id = fields.Many2one(
         comodel_name='account.payment',
-        string='Payment_id',
+        string='Payment',
+        copy=False,
+        readonly=True,
         required=False)
     @api.model_create_multi
     def create(self, vals_list):
@@ -126,26 +131,58 @@ class HrLoan(models.Model):
         self.write({'state': 'cancel'})
 
     def action_approve(self):
-        """Approve loan by the manager"""
+        """Approve loan by the manager and create a draft customer outbound payment."""
+        payment_model = self.env['account.payment']
         for data in self:
-            payment_model = self.env['account.payment']
-
             if not data.loan_line_ids:
                 raise ValidationError(_("Please Compute installment"))
-            else:
-                # for loan_line in data.loan_line_ids:
-                payment = payment_model.create({
-                    'date': data.date,
-                    'payment_type': 'outbound',  # Indicates a 'Send' payment
-                    'partner_type': 'supplier',
-                    'partner_id': (data.employee_id.work_contact_id or data.employee_id.user_id.partner_id).id,
-                    'amount': data.loan_amount,
-                    'journal_id': self.env['account.journal'].search([('type','=','cash')], limit=1).id,  # Default journal
-                    # 'loan_line_id': loan_line.id,  # Custom field linking payment to loan line
-                    'loan_id': data.id,  # Custom field linking payment to loan line
-                })
-                data.payment_id = payment.id
-                data.write({'state': 'approve'})
+
+            if data.payment_id:
+                new_state = 'paid' if data.payment_id.state in ('paid', 'reconciled') else 'approve'
+                data.write({'state': new_state})
+                continue
+
+            partner = data.employee_id.work_contact_id or data.employee_id.user_id.partner_id
+            if not partner:
+                raise UserError(_(
+                    "Employee %s does not have a linked contact (Work Contact or Related User).",
+                    data.employee_id.name,
+                ))
+
+            company = data.company_id or self.env.company
+            journals = self.env['account.journal'].sudo().search([
+                *self.env['account.journal']._check_company_domain(company),
+                ('type', 'in', ('cash', 'bank', 'credit')),
+            ])
+            outbound_journals = journals.filtered('outbound_payment_method_line_ids')
+            journal = (
+                outbound_journals.filtered(lambda j: j.type == 'cash')[:1]
+                or outbound_journals[:1]
+            )
+            if not journal:
+                raise UserError(_(
+                    "No Bank or Cash journal with an outbound payment method was found for company %s.",
+                    company.name,
+                ))
+
+            memo = _("سلفة - %s", data.name) if data.name and data.name != '/' else _("سلفة")
+            payment = payment_model.sudo().with_company(company).create({
+                'date': data.date or fields.Date.context_today(self),
+                'payment_type': 'outbound',
+                'partner_type': 'customer',
+                'partner_id': partner.id,
+                'amount': data.loan_amount,
+                'currency_id': data.currency_id.id,
+                'company_id': company.id,
+                'journal_id': journal.id,
+                'memo': memo,
+                'is_loan': True,
+                'loan_id': data.id,
+            })
+            data.write({
+                'payment_id': payment.id,
+                'state': 'approve',
+            })
 
     def unlink(self):
         """Unlink loan lines"""

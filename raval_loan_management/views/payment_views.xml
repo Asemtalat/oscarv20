@@ -1,18 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <record id="view_account_payment_form_loan" model="ir.ui.view">
+        <field name="name">account.payment.form.loan</field>
+        <field name="model">account.payment</field>
+        <field name="inherit_id" ref="account.view_account_payment_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='memo']" position="after">
+                <field name="is_loan" readonly="state != 'draft'"/>
+                <field name="loan_id" invisible="not loan_id" readonly="1"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_account_payment_tree_loan" model="ir.ui.view">
+        <field name="name">account.payment.tree.loan</field>
+        <field name="model">account.payment</field>
+        <field name="inherit_id" ref="account.view_account_payment_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='state']" position="before">
+                <field name="is_loan" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+
     <!-- HR employee inherit Loans -->
     <record id="view_account_payment_search_inh" model="ir.ui.view">
         <field name="name">account.payment.search.inh</field>
         <field name="model">account.payment</field>
         <field name="inherit_id" ref="account.view_account_payment_search"/>
         <field name="arch" type="xml">
-        <search string="Payments">
-            <!-- Adding loan_id field to the filter group -->
-            <field name="loan_id" string="Loan"/>
-
-            <!-- Optional: Add grouping by Loan -->
-            <filter string="Loan" name="groupby_loan" domain="[]" context="{'group_by': 'loan_id'}"/>
-        </search>
+            <xpath expr="//field[@name='journal_id']" position="after">
+                <field name="loan_id" string="Loan"/>
+            </xpath>
+            <xpath expr="//filter[@name='outbound_filter']" position="after">
+                <separator/>
+                <filter string="مدفوعات السلف" name="loan_payments_filter"
+                        domain="['|', ('is_loan', '=', True), ('loan_id', '!=', False)]"/>
+            </xpath>
+            <xpath expr="//filter[@name='state']" position="after">
+                <filter string="Loan" name="groupby_loan" domain="[]" context="{'group_by': 'loan_id'}"/>
+            </xpath>
         </field>
     </record>
 </odoo>

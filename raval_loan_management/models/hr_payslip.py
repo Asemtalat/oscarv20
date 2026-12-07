@@ -19,7 +19,7 @@ class HrPayslip(models.Model):
             if loan_line:
                 get_amount = self.env['hr.loan'].search([
                     ('employee_id', '=', data.employee_id.id),
-                    ('state', '=', 'approve')
+                    ('state', 'in', ('approve', 'paid'))
                 ], limit=1)
                 # If there exist approved loan for the employee and not already
                 # added to other input lines.

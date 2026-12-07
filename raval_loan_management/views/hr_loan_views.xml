@@ -10,7 +10,13 @@
                 <field name="employee_id"/>
                 <field name="loan_amount"/>
                 <field name="date"/>
-                <field name="state"/>
+                <field name="state" widget="badge"
+                       decoration-info="state == 'draft'"
+                       decoration-warning="state == 'waiting_approval_1'"
+                       decoration-primary="state == 'approve'"
+                       decoration-success="state == 'paid'"
+                       decoration-danger="state == 'refuse'"
+                       decoration-muted="state == 'cancel'"/>
             </list>
         </field>
     </record>
@@ -21,12 +27,12 @@
         <field name="arch" type="xml">
             <form string="Loan Request">
                 <header>
-                    <button name="action_compute_installment" type="object" string="Compute Installment" class="oe_highlight"  invisible="state in ('approve', 'refuse')"/>
+                    <button name="action_compute_installment" type="object" string="Compute Installment" class="oe_highlight" invisible="state in ('approve', 'paid', 'refuse', 'cancel')"/>
                     <button name="action_submit" type="object" string="Submit" invisible="state != 'draft'" class="oe_highlight"/>
                     <button name="action_cancel" type="object" string="Cancel" invisible="state != 'draft'"/>
                     <button name="action_approve" type="object" string="Approve" invisible="state != 'waiting_approval_1'" class="oe_highlight" groups="hr.group_hr_manager"/>
                     <button name="action_refuse" type="object" string="Refuse" invisible="state not in ('draft', 'waiting_approval_1')" class="oe_highlight" groups="hr.group_hr_manager"/>
-                    <field name="state" widget="statusbar" statusbar_visible="draft,waiting_approval_1,approve" />
+                    <field name="state" widget="statusbar" statusbar_visible="draft,waiting_approval_1,approve,paid" />
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
@@ -46,13 +52,13 @@
                         </h1>
                     </div>
                     <group col="4">
-                        <field name="employee_id" readonly="state == 'approve'"/>
+                        <field name="employee_id" readonly="state in ('approve', 'paid')"/>
                         <field name="date"/>
                         <field name="department_id"/>
                         <field name="job_position_id"/>
-                        <field name="loan_amount" readonly="state == 'approve'"/>
-                        <field name="installment" readonly="state == 'approve'"/>
-                        <field name="payment_date" readonly="state == 'approve'"/>
+                        <field name="loan_amount" readonly="state in ('approve', 'paid')"/>
+                        <field name="installment" readonly="state in ('approve', 'paid')"/>
+                        <field name="payment_date" readonly="state in ('approve', 'paid')"/>
                         <field name="company_id"
                                options="{'no_create': True}"
                                readonly="state != 'draft'"
