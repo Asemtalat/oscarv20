@@ -557,7 +557,16 @@ class RepresentativesAPIController(http.Controller):
                 partner = request.env['res.partner'].sudo().browse(int(partner_id)).exists()
             except (TypeError, ValueError):
                 return self._json_response(error='Invalid partner_id', status=400)
-        pricelist = self._get_partner_pricelist(partner, wh.company_id)
+
+        pricelist = False
+        pricelist_id = request.params.get('pricelist_id')
+        if pricelist_id:
+            try:
+                pricelist = request.env['product.pricelist'].sudo().browse(int(pricelist_id)).exists()
+            except (TypeError, ValueError):
+                return self._json_response(error='Invalid pricelist_id', status=400)
+        if not pricelist:
+            pricelist = self._get_partner_pricelist(partner, wh.company_id)
 
         products = request.env['product.product'].sudo().search([
             ('sale_ok', '=', True),
@@ -741,11 +750,32 @@ class RepresentativesAPIController(http.Controller):
         partner = request.env['res.partner'].sudo().browse(int(partner_id)).exists()
         if not partner:
             return self._json_response(error='Customer not found', status=404)
-        wh, err = self._require_rep_warehouse(auth_emp)
+        target_emp, err = self._resolve_target_employee(
+            auth_emp, explicit_emp_id=payload.get('employee_id')
+        )
+        if err:
+            return err
+        wh, err = self._require_rep_warehouse(target_emp)
         if err:
             return err
 
-        pricelist = self._get_partner_pricelist(partner, wh.company_id)
+        ref_key = (payload.get('idempotency_key') or payload.get('client_order_ref') or '').strip()
+        if ref_key:
+            existing = SaleOrder.search([
+                ('client_order_ref', '=', ref_key),
+                ('company_id', '=', wh.company_id.id),
+            ], limit=1)
+            if existing:
+                return self._json_response(data=self._serialize_order(existing), status=200)
+
+        pricelist = False
+        if payload.get('pricelist_id'):
+            try:
+                pricelist = request.env['product.pricelist'].sudo().browse(int(payload['pricelist_id'])).exists()
+            except (TypeError, ValueError):
+                return self._json_response(error='Invalid pricelist_id', status=400)
+        if not pricelist:
+            pricelist = self._get_partner_pricelist(partner, wh.company_id)
         SaleOrderLine = request.env['sale.order.line'].sudo()
         uom_field = 'product_uom_id' if 'product_uom_id' in SaleOrderLine._fields else 'product_uom'
 
@@ -770,12 +800,17 @@ class RepresentativesAPIController(http.Controller):
             'warehouse_id': wh.id,
             'company_id': wh.company_id.id,
             'user_id': self._shared_app_user().id or False,
-            'rep_employee_id': auth_emp.id,
+            'rep_employee_id': target_emp.id,
             'order_line': order_lines,
         }
-        if 'sales_person' in SaleOrder._fields and (not auth_emp.company_id or auth_emp.company_id == wh.company_id):
-            order_vals['sales_person'] = auth_emp.id
-        work_contact = getattr(auth_emp, 'work_contact_id', False)
+        if ref_key:
+            order_vals['client_order_ref'] = ref_key
+        commitment_date = payload.get('commitment_date') or payload.get('delivery_date')
+        if commitment_date:
+            order_vals['commitment_date'] = commitment_date
+        if 'sales_person' in SaleOrder._fields and (not target_emp.company_id or target_emp.company_id == wh.company_id):
+            order_vals['sales_person'] = target_emp.id
+        work_contact = getattr(target_emp, 'work_contact_id', False)
         if work_contact and 'sales_person_id' in SaleOrder._fields and (not work_contact.company_id or work_contact.company_id == wh.company_id):
             order_vals['sales_person_id'] = work_contact.id
 

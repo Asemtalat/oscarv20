@@ -219,4 +219,62 @@
             </xpath>
         </field>
     </record>
+
+    <!-- ==================== Sales Analysis Report (sale.report): Search & Pivot ==================== -->
+    <record id="view_order_product_search_salesperson_emp" model="ir.ui.view">
+        <field name="name">sale.report.search.salesperson.emp</field>
+        <field name="model">sale.report</field>
+        <field name="inherit_id" ref="sale.view_order_product_search"/>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='user_id']" position="replace">
+                <field name="sales_person_emp_id"/>
+            </xpath>
+            <xpath expr="//filter[@name='User']" position="replace">
+                <filter string="Salesperson" name="User" context="{'group_by': 'sales_person_emp_id'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- ==================== Invoice Analysis Report (account.invoice.report): Search ==================== -->
+    <record id="view_account_invoice_report_search_salesperson_emp" model="ir.ui.view">
+        <field name="name">account.invoice.report.search.salesperson.emp</field>
+        <field name="model">account.invoice.report</field>
+        <field name="inherit_id" ref="account.view_account_invoice_report_search"/>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='invoice_user_id']" position="replace">
+                <field name="salesperson_emp_id"/>
+            </xpath>
+            <xpath expr="//filter[@name='user']" position="replace">
+                <filter string="Salesperson" name="user" context="{'group_by': 'salesperson_emp_id'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="sale_report_view_tree_salesperson_emp" model="ir.ui.view">
+        <field name="name">sale.report.list.salesperson.emp</field>
+        <field name="model">sale.report</field>
+        <field name="inherit_id" ref="sale.sale_report_view_tree"/>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='user_id']" position="replace">
+                <field name="user_id" column_invisible="True"/>
+                <field name="sales_person_emp_id" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="account_invoice_report_view_tree_salesperson_emp" model="ir.ui.view">
+        <field name="name">account.invoice.report.list.salesperson.emp</field>
+        <field name="model">account.invoice.report</field>
+        <field name="inherit_id" ref="account.account_invoice_report_view_tree"/>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='invoice_user_id']" position="replace">
+                <field name="invoice_user_id" column_invisible="True"/>
+                <field name="salesperson_emp_id" optional="show"/>
+            </xpath>
+        </field>
+    </record>
 </odoo>

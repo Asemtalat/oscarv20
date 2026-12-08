@@ -88,3 +88,40 @@ class AccountMove(models.Model):
                 v['salesperson_emp_id'] = move.salesperson_emp_id.id
             enriched_defaults.append(v)
         return super()._reverse_moves(default_values_list=enriched_defaults, cancel=cancel)
+
+
+class SaleReport(models.Model):
+    _inherit = 'sale.report'
+
+    sales_person_emp_id = fields.Many2one(
+        'hr.employee',
+        string='Salesperson',
+        readonly=True,
+    )
+
+    def _select_additional_fields(self):
+        res = super()._select_additional_fields()
+        res['sales_person_emp_id'] = 'COALESCE(s.sales_person, s.rep_employee_id)'
+        return res
+
+    def _group_by_sale(self):
+        res = super()._group_by_sale()
+        return f'{res}, s.sales_person, s.rep_employee_id'
+
+
+class AccountInvoiceReport(models.Model):
+    _inherit = 'account.invoice.report'
+
+    salesperson_emp_id = fields.Many2one(
+        'hr.employee',
+        string='Salesperson',
+        readonly=True,
+    )
+
+    @api.model
+    def _select(self):
+        return f'{super()._select()}, COALESCE(move.salesperson_emp_id, move.rep_employee_id) AS salesperson_emp_id'
+
+    @api.model
+    def _group_by(self):
+        return f'{super()._group_by()}, move.salesperson_emp_id, move.rep_employee_id'
