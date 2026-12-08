@@ -106,6 +106,6 @@
     </record>
 
     <menuitem id="menu_representative_users" name="Representative Users"
-              parent="base.menu_management" action="action_representative_users"
+              parent="base.menu_users" action="action_representative_users"
               sequence="35" groups="base.group_system"/>
 </odoo>
