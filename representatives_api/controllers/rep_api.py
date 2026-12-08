@@ -13,8 +13,10 @@ CHEQUE_KEYWORD = 'شيك'
 class RepresentativesAPIController(http.Controller):
     def _shared_app_user(self):
         """Return the configured Odoo user shared by mobile representatives."""
-        params = request.env['ir.config_parameter'].sudo()
-        raw_user_id = params.get_param('representatives_api.shared_app_user_id')
+        param = request.env['ir.config_parameter'].sudo().search(
+            [('key', '=', 'representatives_api.shared_app_user_id')], limit=1
+        )
+        raw_user_id = param.value if param else False
         if not raw_user_id:
             return request.env['res.users'].browse()
         try:
