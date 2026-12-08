@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Customers: Form & List -->
+    <record id="view_partner_form_rep_api" model="ir.ui.view">
+        <field name="name">res.partner.form.rep.api</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='category_id']" position="after">
+                <field name="rep_employee_id" readonly="1" options="{'no_create': True}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_partner_tree_rep_api" model="ir.ui.view">
+        <field name="name">res.partner.list.rep.api</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='user_id']" position="after">
+                <field name="rep_employee_id" optional="show" readonly="1"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Quotations & Sales Orders: Form & Lists -->
+    <record id="view_order_form_rep_api" model="ir.ui.view">
+        <field name="name">sale.order.form.rep.api</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='order_details']/field[@name='payment_term_id']" position="after">
+                <field name="rep_employee_id" readonly="1" options="{'no_create': True}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_order_tree_rep_api" model="ir.ui.view">
+        <field name="name">sale.order.list.rep.api</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='user_id']" position="after">
+                <field name="rep_employee_id" optional="show" readonly="1"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_quotation_tree_rep_api" model="ir.ui.view">
+        <field name="name">sale.order.quotation.list.rep.api</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_quotation_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='user_id']" position="after">
+                <field name="rep_employee_id" optional="show" readonly="1"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Deliveries & Customer Return Pickings: Form & List -->
+    <record id="view_picking_form_rep_api" model="ir.ui.view">
+        <field name="name">stock.picking.form.rep.api</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='origin']" position="after">
+                <field name="rep_employee_id" readonly="1" options="{'no_create': True}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_picking_tree_rep_api" model="ir.ui.view">
+        <field name="name">stock.picking.list.rep.api</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.vpicktree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='user_id']" position="after">
+                <field name="rep_employee_id" optional="show" readonly="1"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Customer Invoices & Credit Notes: Form & List -->
+    <record id="view_move_form_rep_api" model="ir.ui.view">
+        <field name="name">account.move.form.rep.api</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@id='header_right_group']" position="inside">
+                <field name="rep_employee_id" readonly="1"
+                       invisible="move_type not in ('out_invoice', 'out_refund', 'out_receipt')"
+                       options="{'no_create': True}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_invoice_tree_rep_api" model="ir.ui.view">
+        <field name="name">account.move.invoice.list.rep.api</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_invoice_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='invoice_user_id']" position="after">
+                <field name="rep_employee_id" optional="show" readonly="1"
+                       column_invisible="context.get('default_move_type') not in ('out_invoice', 'out_refund', 'out_receipt')"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Customer Payments / Cheques: Form & List -->
+    <record id="view_account_payment_form_rep_api" model="ir.ui.view">
+        <field name="name">account.payment.form.rep.api</field>
+        <field name="model">account.payment</field>
+        <field name="inherit_id" ref="account.view_account_payment_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='group2']" position="inside">
+                <field name="rep_employee_id" readonly="1" options="{'no_create': True}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_account_payment_tree_rep_api" model="ir.ui.view">
+        <field name="name">account.payment.list.rep.api</field>
+        <field name="model">account.payment</field>
+        <field name="inherit_id" ref="account.view_account_payment_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="rep_employee_id" optional="show" readonly="1"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

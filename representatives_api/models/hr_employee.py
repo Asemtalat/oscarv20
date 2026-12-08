@@ -1,31 +1,111 @@
 # -*- coding: utf-8 -*-
-import re
+import secrets
+
 from odoo import Command, _, api, fields, models
+from odoo.exceptions import ValidationError
+
+
+class HrEmployeeCategory(models.Model):
+    _inherit = 'hr.employee.category'
+
+    is_salesperson_group = fields.Boolean(
+        string='Salesperson Group',
+        default=False,
+        help='Employees tagged with this group appear in Salesperson, Team Leader, and Salespersons selections across the system.',
+    )
 
 
 class HrEmployee(models.Model):
     _inherit = 'hr.employee'
 
+    is_app_supervisor = fields.Boolean(
+        string='Mobile App Supervisor',
+        default=False,
+        tracking=True,
+        help='Grant Mobile App access with Supervisor role without creating an Odoo user.',
+    )
+    is_app_rep = fields.Boolean(
+        string='Mobile App Representative',
+        default=False,
+        tracking=True,
+        help='Grant Mobile App access with Representative role without creating an Odoo user.',
+    )
+    is_salesperson_member = fields.Boolean(
+        string='Salesperson Group Member',
+        compute='_compute_is_salesperson_member',
+        store=True,
+        index=True,
+        compute_sudo=True,
+        help='Automatically enabled when the employee is marked as Mobile App Representative or belongs to the Salespersons employee group.',
+    )
     app_role = fields.Selection(
         selection=[
             ('supervisor', 'Supervisor (مشرف)'),
             ('representative', 'Representative (مندوب)'),
         ],
         string='Mobile App Role',
+        compute='_compute_app_role',
+        store=True,
+        readonly=True,
+    )
+    app_login = fields.Char(
+        string='App Login',
+        copy=False,
+        index=True,
         tracking=True,
-        help='Leave empty for employees who do not use the Representatives Mobile App. '
-             'Setting Supervisor or Representative automatically provisions and syncs their app user.',
+        help='Login username/email for the Mobile App. If empty, Work Email or Mobile Phone is accepted.',
+    )
+    app_password_hash = fields.Char(
+        string='App Password Hash',
+        copy=False,
+        groups='base.group_system',
+    )
+    app_password = fields.Char(
+        string='App Password',
+        compute='_compute_app_password',
+        inverse='_inverse_app_password',
+        copy=False,
+        store=False,
+        help='Set or reset the employee Mobile App password (stored as a secure hash).',
+    )
+    has_app_password = fields.Boolean(
+        string='Password Configured',
+        compute='_compute_has_app_password',
+    )
+    app_daily_token = fields.Char(
+        string='Daily API Token',
+        copy=False,
+        readonly=True,
+        index=True,
+    )
+    app_token_date = fields.Date(
+        string='Daily Token Date',
+        copy=False,
+        readonly=True,
+    )
+    area_name = fields.Char(
+        string='Territory / Area',
+        tracking=True,
     )
     app_supervisor_id = fields.Many2one(
         'hr.employee',
-        string='App Supervisor',
-        domain="[('app_role', '=', 'supervisor'), ('id', '!=', id)]",
+        string='Assigned Supervisor',
+        domain="[('is_app_supervisor', '=', True), ('id', '!=', id)]",
+        tracking=True,
+        help='Direct Supervisor responsible for this Mobile Representative.',
+    )
+    app_subordinate_ids = fields.One2many(
+        'hr.employee',
+        'app_supervisor_id',
+        string='Assigned Representatives',
+        readonly=True,
     )
     app_journal_id = fields.Many2one(
         'account.journal',
         string='Rep Payment Journal',
         domain="[('type', 'in', ('cash', 'bank'))]",
-        help='Default cash/bank journal synced to the linked representative user.',
+        tracking=True,
+        help='Default cash/bank journal used when this employee collects customer payments.',
     )
     app_warehouse_id = fields.Many2one(
         'stock.warehouse',
@@ -33,111 +113,314 @@ class HrEmployee(models.Model):
         compute='_compute_app_warehouse_id',
         inverse='_inverse_app_warehouse_id',
         store=False,
+        help='Van/field warehouse assigned directly to this employee.',
     )
+    app_customer_count = fields.Integer(compute='_compute_app_activity_counts')
+    app_order_count = fields.Integer(compute='_compute_app_activity_counts')
+    app_invoice_count = fields.Integer(compute='_compute_app_activity_counts')
+    app_payment_count = fields.Integer(compute='_compute_app_activity_counts')
+    app_delivery_count = fields.Integer(compute='_compute_app_activity_counts')
+    app_return_count = fields.Integer(compute='_compute_app_activity_counts')
 
-    @api.depends('user_id', 'user_id.rep_warehouse_ids')
-    def _compute_app_warehouse_id(self):
+    def _auto_init(self):
+        cr = self.env.cr
+        cr.execute("""
+            SELECT column_name
+              FROM information_schema.columns
+             WHERE table_name = 'hr_employee'
+               AND column_name IN ('app_role', 'is_app_supervisor', 'is_app_rep')
+        """)
+        existing_cols = {row[0] for row in cr.fetchall()}
+        had_legacy_role = 'app_role' in existing_cols and 'is_app_supervisor' not in existing_cols
+        res = super()._auto_init()
+        if had_legacy_role:
+            cr.execute("""
+                UPDATE hr_employee
+                   SET is_app_supervisor = (app_role = 'supervisor'),
+                       is_app_rep = (app_role = 'representative')
+                 WHERE app_role IN ('supervisor', 'representative')
+            """)
+        return res
+
+    @api.depends('is_app_supervisor', 'is_app_rep')
+    def _compute_app_role(self):
         for emp in self:
-            emp.app_warehouse_id = emp.user_id.get_rep_warehouse() if emp.user_id else False
+            if emp.is_app_supervisor:
+                emp.app_role = 'supervisor'
+            elif emp.is_app_rep:
+                emp.app_role = 'representative'
+            else:
+                emp.app_role = False
+
+    def _compute_app_password(self):
+        for emp in self:
+            emp.app_password = False
+
+    def _inverse_app_password(self):
+        for emp in self:
+            raw_pwd = emp.app_password
+            if raw_pwd:
+                emp.set_app_password(raw_pwd)
+
+    def set_app_password(self, raw_password):
+        self.ensure_one()
+        if not raw_password or len(raw_password) < 8:
+            raise ValidationError(_('The mobile app password must be at least 8 characters long.'))
+        crypt_ctx = self.env['res.users']._crypt_context()
+        self.sudo().write({'app_password_hash': crypt_ctx.hash(raw_password)})
+
+    @api.depends('app_password_hash')
+    def _compute_has_app_password(self):
+        for emp in self.sudo():
+            emp.has_app_password = bool(emp.app_password_hash)
+
+    def _compute_app_warehouse_id(self):
+        Warehouse = self.env['stock.warehouse'].sudo()
+        emp_ids = self.ids
+        wh_by_emp = {}
+        if emp_ids:
+            for wh in Warehouse.search([('rep_employee_id', 'in', emp_ids)], order='id asc'):
+                wh_by_emp.setdefault(wh.rep_employee_id.id, wh.id)
+        for emp in self:
+            emp.app_warehouse_id = wh_by_emp.get(emp.id, False)
 
     def _inverse_app_warehouse_id(self):
+        Warehouse = self.env['stock.warehouse'].sudo()
         for emp in self:
-            if not emp.user_id:
-                continue
-            current_whs = emp.user_id.rep_warehouse_ids
-            if current_whs and emp.app_warehouse_id not in current_whs:
-                current_whs.sudo().write({'salesperson_id': False})
-            if emp.app_warehouse_id:
-                emp.app_warehouse_id.sudo().write({'salesperson_id': emp.user_id.id})
+            target_wh = emp.app_warehouse_id
+            prev_whs = Warehouse.search([('rep_employee_id', '=', emp.id)])
+            to_clear = prev_whs - target_wh if target_wh else prev_whs
+            if to_clear:
+                to_clear.write({'rep_employee_id': False})
+            if target_wh and target_wh.rep_employee_id != emp:
+                target_wh.write({'rep_employee_id': emp.id})
 
-    def _build_unique_rep_login(self):
+    def _compute_app_activity_counts(self):
+        for emp in self:
+            emp.app_customer_count = self.env['res.partner'].sudo().search_count([
+                ('rep_employee_id', '=', emp.id), ('customer_rank', '>', 0),
+            ])
+            emp.app_order_count = self.env['sale.order'].sudo().search_count([
+                ('rep_employee_id', '=', emp.id),
+            ])
+            emp.app_invoice_count = self.env['account.move'].sudo().search_count([
+                ('rep_employee_id', '=', emp.id),
+                ('move_type', 'in', ('out_invoice', 'out_refund', 'out_receipt')),
+            ])
+            emp.app_payment_count = self.env['account.payment'].sudo().search_count([
+                ('rep_employee_id', '=', emp.id),
+            ])
+            emp.app_delivery_count = self.env['stock.picking'].sudo().search_count([
+                ('rep_employee_id', '=', emp.id), ('picking_type_code', '=', 'outgoing'),
+            ])
+            emp.app_return_count = self.env['stock.picking'].sudo().search_count([
+                ('rep_employee_id', '=', emp.id), ('picking_type_code', '=', 'incoming'),
+            ])
+
+    def _action_view_app_records(self, model_name, label, domain):
         self.ensure_one()
-        Users = self.env['res.users'].sudo()
-        candidate = (self.work_email or '').strip()
-        if not candidate:
-            slug = re.sub(r'[^a-z0-9]+', '_', (self.name or '').lower()).strip('_') or f'emp_{self.id}'
-            candidate = f'{slug}_{self.id}@rep.local'
-        if not Users.search_count([('login', '=', candidate)]):
-            return candidate
-        idx = 1
-        while Users.search_count([('login', '=', f'{candidate}.{idx}')]):
-            idx += 1
-        return f'{candidate}.{idx}'
+        return {
+            'type': 'ir.actions.act_window',
+            'name': label,
+            'res_model': model_name,
+            'view_mode': 'list,form',
+            'domain': domain,
+        }
 
-    def _sync_app_user_provisioning(self):
-        """Create or update the linked res.users account and API roles based on hr.employee.app_role."""
-        if self.env.context.get('skip_app_user_sync'):
-            return
-        group_user = self.env.ref('base.group_user')
-        group_delegate = self.env.ref('healthy_api.group_api_delegate')
-        group_supervisor = self.env.ref('healthy_api.group_api_supervisor')
-        Users = self.env['res.users'].sudo().with_context(
-            no_reset_password=True,
-            mail_create_nolog=True,
-            mail_create_nosubscribe=True,
-            tracking_disable=True,
+    def action_view_app_customers(self):
+        self.ensure_one()
+        return self._action_view_app_records(
+            'res.partner', 'Customers', [('rep_employee_id', '=', self.id), ('customer_rank', '>', 0)],
         )
 
+    def action_view_app_orders(self):
+        self.ensure_one()
+        return self._action_view_app_records(
+            'sale.order', 'Sales Orders', [('rep_employee_id', '=', self.id)],
+        )
+
+    def action_view_app_invoices(self):
+        self.ensure_one()
+        return self._action_view_app_records(
+            'account.move', 'Customer Invoices and Credit Notes', [
+                ('rep_employee_id', '=', self.id),
+                ('move_type', 'in', ('out_invoice', 'out_refund', 'out_receipt')),
+            ],
+        )
+
+    def action_view_app_payments(self):
+        self.ensure_one()
+        return self._action_view_app_records(
+            'account.payment', 'Payments', [('rep_employee_id', '=', self.id)],
+        )
+
+    def action_view_app_deliveries(self):
+        self.ensure_one()
+        return self._action_view_app_records(
+            'stock.picking', 'Deliveries', [
+                ('rep_employee_id', '=', self.id), ('picking_type_code', '=', 'outgoing'),
+            ],
+        )
+
+    def action_view_app_returns(self):
+        self.ensure_one()
+        return self._action_view_app_records(
+            'stock.picking', 'Customer Returns', [
+                ('rep_employee_id', '=', self.id), ('picking_type_code', '=', 'incoming'),
+            ],
+        )
+
+    @api.onchange('is_app_supervisor')
+    def _onchange_is_app_supervisor(self):
+        if self.is_app_supervisor:
+            self.is_app_rep = False
+            self.app_supervisor_id = False
+
+    @api.onchange('is_app_rep')
+    def _onchange_is_app_rep(self):
+        if self.is_app_rep:
+            self.is_app_supervisor = False
+
+    @api.constrains('is_app_supervisor', 'is_app_rep', 'app_supervisor_id', 'app_login')
+    def _check_app_config(self):
         for emp in self:
-            if not emp.app_role:
-                if emp.user_id:
-                    emp.user_id.sudo().write({
-                        'group_ids': [
-                            Command.unlink(group_delegate.id),
-                            Command.unlink(group_supervisor.id),
-                        ],
-                    })
-                continue
+            if emp.is_app_supervisor and emp.is_app_rep:
+                raise ValidationError(_('An employee cannot be both App Supervisor and App Representative at the same time.'))
+            if emp.app_supervisor_id:
+                if emp.app_supervisor_id == emp:
+                    raise ValidationError(_('An employee cannot be their own App Supervisor.'))
+                if not emp.app_supervisor_id.is_app_supervisor:
+                    raise ValidationError(_('App Supervisor must have the "App Supervisor" checkbox enabled.'))
+            if emp.app_login:
+                dup = self.sudo().search([
+                    ('id', '!=', emp.id),
+                    ('app_login', '=', emp.app_login.strip()),
+                ], limit=1)
+                if dup:
+                    raise ValidationError(_('App Login "%s" is already assigned to employee %s.', emp.app_login, dup.name))
 
-            user = emp.user_id
-            if not user:
-                login = emp._build_unique_rep_login()
-                user_vals = {
-                    'name': emp.name,
-                    'login': login,
-                    'email': emp.work_email or login,
-                    'password': emp.env.context.get('rep_default_password', '123456'),
-                    'active': True,
-                    'api_user_state': 'approved',
-                    'company_id': emp.company_id.id,
-                    'company_ids': [Command.set([emp.company_id.id])],
-                }
-                user = Users.create(user_vals)
-                mobile = emp.mobile_phone or emp.work_phone
-                if mobile and user.partner_id:
-                    user.partner_id.sudo().write({'phone': mobile})
-                emp.with_context(skip_app_user_sync=True).sudo().write({'user_id': user.id})
+    def has_app_access(self):
+        self.ensure_one()
+        return bool(self.active and (self.is_app_supervisor or self.is_app_rep))
 
-            group_cmds = [Command.link(group_user.id)]
-            if emp.app_role == 'supervisor':
-                group_cmds.append(Command.link(group_supervisor.id))
-                group_cmds.append(Command.link(group_delegate.id))
-            else:
-                group_cmds.append(Command.link(group_delegate.id))
-                group_cmds.append(Command.unlink(group_supervisor.id))
+    def verify_app_password(self, raw_password):
+        self.ensure_one()
+        emp_sudo = self.sudo()
+        if not raw_password or not emp_sudo.app_password_hash:
+            return False
+        return self.env['res.users']._crypt_context().verify(raw_password, emp_sudo.app_password_hash)
 
-            user_update = {
-                'active': True,
-                'api_user_state': 'approved',
-                'group_ids': group_cmds,
-            }
-            if emp.app_journal_id:
-                user_update['rep_journal_id'] = emp.app_journal_id.id
-            if emp.app_supervisor_id and emp.app_supervisor_id.user_id:
-                user_update['supervisor_id'] = emp.app_supervisor_id.user_id.id
-            elif emp.app_role == 'supervisor':
-                user_update['supervisor_id'] = False
-            user.sudo().write(user_update)
+    def generate_app_daily_token(self):
+        self.ensure_one()
+        today = fields.Date.context_today(self)
+        emp_sudo = self.sudo()
+        if not emp_sudo.app_daily_token or emp_sudo.app_token_date != today:
+            emp_sudo.write({
+                'app_daily_token': secrets.token_urlsafe(32),
+                'app_token_date': today,
+            })
+        return emp_sudo.app_daily_token
+
+    def get_app_warehouse(self):
+        self.ensure_one()
+        Warehouse = self.env['stock.warehouse'].sudo()
+        domain = [('rep_employee_id', '=', self.id)]
+        if self.company_id:
+            wh = Warehouse.search(domain + [('company_id', '=', self.company_id.id)], limit=1)
+            if wh:
+                return wh
+        return Warehouse.search(domain, limit=1)
+
+    @api.depends('is_app_rep', 'category_ids', 'category_ids.is_salesperson_group')
+    def _compute_is_salesperson_member(self):
+        for rec in self:
+            rec.is_salesperson_member = bool(
+                rec.is_app_rep or any(rec.category_ids.mapped('is_salesperson_group'))
+            )
+
+    @api.model
+    def _get_salesperson_group(self):
+        Category = self.env['hr.employee.category'].sudo()
+        group = self.env.ref('representatives_api.employee_category_sales_rep', raise_if_not_found=False)
+        if group and group.exists():
+            if not group.is_salesperson_group:
+                group.write({'is_salesperson_group': True})
+            return group
+        group = Category.search([('is_salesperson_group', '=', True)], limit=1)
+        if group:
+            return group
+        return Category.create({
+            'name': 'مندوبين المبيعات (Salespersons)',
+            'is_salesperson_group': True,
+        })
+
+    @api.model
+    def _sync_existing_rep_groups(self):
+        """Ensure all existing Mobile App Representatives are linked to the Salespersons group on install/upgrade."""
+        group = self._get_salesperson_group()
+        reps = self.sudo().search([('is_app_rep', '=', True)])
+        to_link = reps.filtered(lambda e: group.id not in e.category_ids.ids)
+        if to_link:
+            to_link.with_context(skip_rep_group_sync=True).write({
+                'category_ids': [Command.link(group.id)],
+            })
+        if reps:
+            reps._compute_is_salesperson_member()
+
+    @api.onchange('is_app_rep')
+    def _onchange_is_app_rep_group(self):
+        group = self._get_salesperson_group()
+        for rec in self:
+            if rec.is_app_rep:
+                if group.id not in rec.category_ids.ids:
+                    rec.category_ids = [Command.link(group.id)]
+            elif group.id in rec.category_ids.ids:
+                # The checkbox owns this group's membership. Leave any other
+                # salesperson groups that were assigned independently intact.
+                rec.category_ids = [Command.unlink(group.id)]
 
     @api.model_create_multi
     def create(self, vals_list):
-        employees = super().create(vals_list)
-        employees.filtered(lambda e: e.app_role)._sync_app_user_provisioning()
-        return employees
+        group = self._get_salesperson_group()
+        for vals in vals_list:
+            if vals.get('app_login'):
+                vals['app_login'] = vals['app_login'].strip()
+            if vals.get('is_app_rep') and not self.env.context.get('skip_rep_group_sync'):
+                commands = list(vals.get('category_ids') or [])
+                commands.append(Command.link(group.id))
+                vals['category_ids'] = commands
+        return super().create(vals_list)
 
     def write(self, vals):
-        res = super().write(vals)
-        trigger_fields = {'app_role', 'app_supervisor_id', 'app_journal_id', 'user_id', 'work_email'}
-        if trigger_fields & set(vals.keys()):
-            self._sync_app_user_provisioning()
+        if vals.get('app_login'):
+            vals = dict(vals, app_login=vals['app_login'].strip())
+        if vals.get('is_app_supervisor'):
+            vals = dict(vals, is_app_rep=False, app_supervisor_id=False)
+        elif vals.get('is_app_rep'):
+            vals = dict(vals, is_app_supervisor=False)
+
+        sync_needed = 'is_app_rep' in vals and not self.env.context.get('skip_rep_group_sync')
+        if 'is_app_supervisor' in vals or 'is_app_rep' in vals:
+            # Invalidate existing daily tokens if access flags change
+            res = super().write(vals)
+            for emp in self.sudo():
+                if not (emp.is_app_supervisor or emp.is_app_rep) and emp.app_daily_token:
+                    super(HrEmployee, emp).write({'app_daily_token': False, 'app_token_date': False})
+        else:
+            res = super().write(vals)
+
+        if sync_needed:
+            group = self._get_salesperson_group()
+            if vals.get('is_app_rep'):
+                to_link = self.sudo().filtered(lambda e: group.id not in e.category_ids.ids)
+                if to_link:
+                    to_link.with_context(skip_rep_group_sync=True).write({
+                        'category_ids': [Command.link(group.id)],
+                    })
+            else:
+                to_unlink = self.sudo().filtered(lambda e: group.id in e.category_ids.ids)
+                if to_unlink:
+                    to_unlink.with_context(skip_rep_group_sync=True).write({
+                        'category_ids': [Command.unlink(group.id)],
+                    })
         return res

@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_representative_users_list" model="ir.ui.view">
+        <field name="name">hr.employee.representative.users.list</field>
+        <field name="model">hr.employee</field>
+        <field name="arch" type="xml">
+            <list string="Representative Users">
+                <field name="name"/>
+                <field name="mobile_phone" string="Phone Number"/>
+                <field name="app_login"/>
+                <field name="app_role" widget="badge"
+                       decoration-info="app_role == 'supervisor'"
+                       decoration-success="app_role == 'representative'"/>
+                <field name="has_app_password" string="Password Set"/>
+                <field name="app_warehouse_id" optional="hide"/>
+                <field name="active" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_representative_users_form" model="ir.ui.view">
+        <field name="name">hr.employee.representative.users.form</field>
+        <field name="model">hr.employee</field>
+        <field name="arch" type="xml">
+            <form string="Representative User">
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_app_customers" type="object" class="oe_stat_button" icon="fa-users"
+                                invisible="not is_app_rep and not is_app_supervisor">
+                            <field name="app_customer_count" widget="statinfo" string="Customers"/>
+                        </button>
+                        <button name="action_view_app_orders" type="object" class="oe_stat_button" icon="fa-shopping-cart"
+                                invisible="not is_app_rep and not is_app_supervisor">
+                            <field name="app_order_count" widget="statinfo" string="Orders"/>
+                        </button>
+                        <button name="action_view_app_invoices" type="object" class="oe_stat_button" icon="fa-file-text-o"
+                                invisible="not is_app_rep and not is_app_supervisor">
+                            <field name="app_invoice_count" widget="statinfo" string="Invoices"/>
+                        </button>
+                        <button name="action_view_app_payments" type="object" class="oe_stat_button" icon="fa-money"
+                                invisible="not is_app_rep and not is_app_supervisor">
+                            <field name="app_payment_count" widget="statinfo" string="Payments"/>
+                        </button>
+                        <button name="action_view_app_deliveries" type="object" class="oe_stat_button" icon="fa-truck"
+                                invisible="not is_app_rep and not is_app_supervisor">
+                            <field name="app_delivery_count" widget="statinfo" string="Deliveries"/>
+                        </button>
+                        <button name="action_view_app_returns" type="object" class="oe_stat_button" icon="fa-undo"
+                                invisible="not is_app_rep and not is_app_supervisor">
+                            <field name="app_return_count" widget="statinfo" string="Returns"/>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Mobile App Access">
+                            <field name="is_app_rep"/>
+                            <field name="is_app_supervisor"/>
+                            <field name="app_role" widget="badge" readonly="1"/>
+                            <field name="app_login" string="Phone / App Login"/>
+                            <field name="mobile_phone" string="Phone Number"/>
+                            <field name="has_app_password" readonly="1"/>
+                            <field name="app_password" string="Set / Reset App Password" password="True"
+                                   placeholder="Enter a new password (8+ characters)"/>
+                        </group>
+                        <group string="Assignment">
+                            <field name="app_supervisor_id" invisible="not is_app_rep"/>
+                            <field name="app_subordinate_ids" invisible="not is_app_supervisor" readonly="1">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="app_login"/>
+                                    <field name="mobile_phone"/>
+                                    <field name="app_warehouse_id"/>
+                                </list>
+                            </field>
+                            <field name="app_warehouse_id"/>
+                            <field name="app_journal_id"/>
+                            <field name="area_name"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_representative_users" model="ir.actions.act_window">
+        <field name="name">Representative Users</field>
+        <field name="res_model">hr.employee</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">['|', ('is_app_rep', '=', True), ('is_app_supervisor', '=', True)]</field>
+    </record>
+
+    <record id="action_representative_users_list" model="ir.actions.act_window.view">
+        <field name="sequence" eval="1"/>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_representative_users_list"/>
+        <field name="act_window_id" ref="action_representative_users"/>
+    </record>
+    <record id="action_representative_users_form" model="ir.actions.act_window.view">
+        <field name="sequence" eval="2"/>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_representative_users_form"/>
+        <field name="act_window_id" ref="action_representative_users"/>
+    </record>
+
+    <menuitem id="menu_representative_users" name="Representative Users"
+              parent="base.menu_management" action="action_representative_users"
+              sequence="35" groups="base.group_system"/>
+</odoo>

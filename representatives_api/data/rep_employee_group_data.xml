@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="employee_category_sales_rep" model="hr.employee.category">
+            <field name="name">مندوبين المبيعات (Salespersons)</field>
+            <field name="is_salesperson_group" eval="True"/>
+        </record>
+    </data>
+
+    <function model="hr.employee" name="_sync_existing_rep_groups"/>
+</odoo>

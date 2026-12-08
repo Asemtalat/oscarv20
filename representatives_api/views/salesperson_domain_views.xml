@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ==================== Sales Order: Form, List, Search ==================== -->
+    <record id="view_order_form_salesperson_emp" model="ir.ui.view">
+        <field name="name">sale.order.form.salesperson.emp</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='sales_person']/field[@name='sales_person_id']" position="replace">
+                <field name="sales_person_id" invisible="1"/>
+                <field name="sales_person" widget="many2one_avatar_employee" options="{'no_create': True}"
+                       readonly="rep_employee_id"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_order_tree_salesperson_emp" model="ir.ui.view">
+        <field name="name">sale.order.list.salesperson.emp</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_tree"/>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='user_id']" position="replace">
+                <field name="user_id" column_invisible="True"/>
+                <field name="sales_person" widget="many2one_avatar_employee" optional="show" options="{'no_create': True}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_quotation_tree_salesperson_emp" model="ir.ui.view">
+        <field name="name">sale.order.quotation.list.salesperson.emp</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_quotation_tree"/>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='user_id']" position="replace">
+                <field name="user_id" column_invisible="True"/>
+                <field name="sales_person" widget="many2one_avatar_employee" optional="show" options="{'no_create': True}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_sales_order_filter_salesperson_emp" model="ir.ui.view">
+        <field name="name">sale.order.search.salesperson.emp</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_sales_order_filter"/>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='user_id']" position="replace">
+                <field name="sales_person"/>
+            </xpath>
+            <xpath expr="//filter[@name='salesperson']" position="replace">
+                <filter name="salesperson" string="Salesperson" context="{'group_by': 'sales_person'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- ==================== Sales Team: Form, List, Kanban ==================== -->
+    <record id="crm_team_view_form_salesperson_emp" model="ir.ui.view">
+        <field name="name">crm.team.form.salesperson.emp</field>
+        <field name="model">crm.team</field>
+        <field name="inherit_id" ref="sales_team.crm_team_view_form"/>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='left']/field[@name='user_id']" position="replace">
+                <field name="user_id" invisible="1"/>
+                <field name="team_leader_emp_id" widget="many2one_avatar_employee" options="{'no_create': True}"/>
+            </xpath>
+            <xpath expr="//field[@name='member_employee_ids']" position="replace">
+                <field name="member_employee_ids" mode="kanban" class="w-100" options="{'no_create': True}">
+                    <kanban quick_create="false" create="true" delete="true" class="o_crm_team_member_kanban">
+                        <field name="id"/>
+                        <field name="name"/>
+                        <field name="work_email"/>
+                        <field name="work_phone"/>
+                        <field name="job_title"/>
+                        <field name="avatar_128"/>
+                        <templates>
+                            <t t-name="card" class="flex-row">
+                                <aside>
+                                    <field name="avatar_128" widget="image"
+                                           options="{'size': [64, 64], 'img_class': 'border rounded h-100 object-fit-contain'}"
+                                           class="o_image_64_cover" alt="Avatar"/>
+                                </aside>
+                                <main class="ms-2">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <field name="name" class="fw-bold fs-5"/>
+                                    </div>
+                                    <div t-if="record.job_title.raw_value" class="text-muted small">
+                                        <field name="job_title"/>
+                                    </div>
+                                    <div t-if="record.work_email.raw_value" class="d-flex align-items-center text-truncate">
+                                        <i class="fa fa-envelope me-2" aria-label="Email" title="Email"/>
+                                        <field name="work_email"/>
+                                    </div>
+                                    <div t-if="record.work_phone.raw_value" class="d-flex align-items-center text-truncate">
+                                        <i class="fa fa-phone me-2" aria-label="Phone" title="Phone"/>
+                                        <field name="work_phone"/>
+                                    </div>
+                                </main>
+                            </t>
+                        </templates>
+                    </kanban>
+                </field>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="crm_team_view_tree_salesperson_emp" model="ir.ui.view">
+        <field name="name">crm.team.list.salesperson.emp</field>
+        <field name="model">crm.team</field>
+        <field name="inherit_id" ref="sales_team.crm_team_view_tree"/>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='user_id']" position="replace">
+                <field name="user_id" column_invisible="True"/>
+                <field name="team_leader_emp_id" widget="many2one_avatar_employee" options="{'no_create': True}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="crm_team_view_kanban_salesperson_emp" model="ir.ui.view">
+        <field name="name">crm.team.kanban.salesperson.emp</field>
+        <field name="model">crm.team</field>
+        <field name="inherit_id" ref="sales_team.crm_team_view_kanban"/>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='user_id']" position="replace">
+                <field name="team_leader_emp_id" class="float-end"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- ==================== Customers (res.partner): Form, List, Search ==================== -->
+    <record id="view_partner_form_salesperson_emp" model="ir.ui.view">
+        <field name="name">res.partner.form.salesperson.emp</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='sale']/field[@name='user_id']" position="replace">
+                <field name="user_id" invisible="1"/>
+                <field name="salesperson_emp_id" widget="many2one_avatar_employee" options="{'no_create': True}"
+                       readonly="rep_employee_id"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_partner_tree_salesperson_emp" model="ir.ui.view">
+        <field name="name">res.partner.list.salesperson.emp</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_tree"/>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='user_id']" position="replace">
+                <field name="user_id" column_invisible="True"/>
+                <field name="salesperson_emp_id" optional="hide" widget="many2one_avatar_employee" options="{'no_create': True}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_res_partner_filter_salesperson_emp" model="ir.ui.view">
+        <field name="name">res.partner.search.salesperson.emp</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_res_partner_filter"/>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='user_id']" position="replace">
+                <field name="salesperson_emp_id"/>
+            </xpath>
+            <xpath expr="//filter[@name='salesperson']" position="replace">
+                <filter name="salesperson" string="Salesperson" domain="[]" context="{'group_by': 'salesperson_emp_id'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- ==================== Invoices / Credit Notes (account.move): Form, List, Search ==================== -->
+    <record id="view_move_form_salesperson_emp" model="ir.ui.view">
+        <field name="name">account.move.form.salesperson.emp</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='sale_info_group']/field[@name='sales_person_id']" position="replace">
+                <field name="sales_person_id" invisible="1"/>
+                <field name="salesperson_emp_id" widget="many2one_avatar_employee" options="{'no_create': True}"
+                       readonly="rep_employee_id"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_invoice_tree_salesperson_emp" model="ir.ui.view">
+        <field name="name">account.move.invoice.list.salesperson.emp</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_invoice_tree"/>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='invoice_user_id']" position="replace">
+                <field name="invoice_user_id" column_invisible="True"/>
+                <field name="salesperson_emp_id" optional="hide"
+                       column_invisible="context.get('default_move_type') not in ('out_invoice', 'out_refund', 'out_receipt')"
+                       string="Salesperson" widget="many2one_avatar_employee" options="{'no_create': True}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_account_invoice_filter_salesperson_emp" model="ir.ui.view">
+        <field name="name">account.move.search.salesperson.emp</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_account_invoice_filter"/>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='invoice_user_id']" position="replace">
+                <field name="salesperson_emp_id" string="Salesperson"/>
+            </xpath>
+            <xpath expr="//filter[@name='salesperson']" position="replace">
+                <filter string="Salesperson" name="salesperson" context="{'group_by': 'salesperson_emp_id'}"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

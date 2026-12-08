@@ -1,13 +1,12 @@
 # -*- coding: utf-8 -*-
 {
-    'name': 'Representatives Mobile API & Extensions',
-    'summary': 'Odoo 20 backend extensions and REST API for the Representatives Mobile App.',
-    'version': '20.0.1.0.0',
+    'name': 'Representatives Mobile API',
+    'version': '20.0.2.0.0',
     'category': 'Sales/Sales',
+    'summary': 'Employee-based REST API for Field Representatives and Supervisors without consuming Odoo user licenses',
     'author': 'Oscar V20',
     'license': 'LGPL-3',
     'depends': [
-        'healthy_api',
         'hr',
         'sale_management',
         'sale_stock',
@@ -20,9 +19,13 @@
         'raval_contact_type_and_limit',
     ],
     'data': [
+        'data/rep_employee_group_data.xml',
         'views/hr_employee_views.xml',
         'views/stock_warehouse_views.xml',
-        'views/res_users_views.xml',
+        'views/rep_tracking_views.xml',
+        'views/salesperson_domain_views.xml',
+        'views/res_config_settings_views.xml',
+        'views/representative_users_views.xml',
     ],
     'installable': True,
     'application': False,
