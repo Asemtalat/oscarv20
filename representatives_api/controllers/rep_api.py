@@ -31,6 +31,19 @@ class RepresentativesAPIController(http.Controller):
         user = self._shared_app_user()
         return model.with_user(user).sudo() if user else model.sudo()
 
+    @http.route(['/api/rep/config'], type='http', auth='public', methods=['GET'], csrf=False, cors='*')
+    def rep_app_config(self, **kwargs):
+        """Return the selected database and company branding for the mobile app."""
+        company = request.env.company.sudo()
+        logo = getattr(company, 'logo_web', False) or getattr(company, 'logo', False) or ''
+        if isinstance(logo, bytes):
+            logo = logo.decode('ascii')
+        return self._json_response(data={
+            'database': request.db or '',
+            'company_name': company.name or '',
+            'company_logo': logo,
+        })
+
     """Employee-based REST API for the Representatives Mobile App (no Odoo res.users consumed)."""
 
     # ------------------------------------------------------------------
@@ -518,34 +531,6 @@ class RepresentativesAPIController(http.Controller):
             return self._json_response(error='Unauthorized', status=401)
         profile = self._serialize_employee_profile(auth_emp, include_subordinates=True)
         return self._json_response(data=profile)
-
-    @http.route(['/api/rep/password/change'], type='http', auth='public', methods=['POST'], csrf=False, cors='*')
-    def rep_change_password(self, **kwargs):
-        auth_emp = self._authenticate()
-        if not auth_emp:
-            return self._json_response(error='Unauthorized', status=401)
-        payload = self._parse_json()
-        if not payload:
-            return self._json_response(error='Invalid JSON payload', status=400)
-        current_password = payload.get('current_password') or ''
-        new_password = payload.get('new_password') or ''
-        confirm_password = payload.get('confirm_password') or ''
-        if not current_password or not new_password or not confirm_password:
-            return self._json_response(
-                error='current_password, new_password, and confirm_password are required', status=400
-            )
-        if not auth_emp.verify_app_password(current_password):
-            return self._json_response(error='Current password is incorrect', status=403)
-        if len(new_password) < 8:
-            return self._json_response(error='New password must be at least 8 characters long', status=400)
-        if confirm_password != new_password:
-            return self._json_response(error='Password confirmation does not match', status=400)
-        auth_emp.set_app_password(new_password)
-        auth_emp.sudo().write({'app_daily_token': False, 'app_token_date': False})
-        return self._json_response(data={
-            'message': 'Password changed. Please sign in again with your new password.',
-            'requires_login': True,
-        })
 
     # ------------------------------------------------------------------
     # 2. Products & Representative Warehouse Stock / Lots

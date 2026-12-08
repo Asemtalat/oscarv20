@@ -167,7 +167,11 @@ class HrEmployee(models.Model):
         if not raw_password or len(raw_password) < 8:
             raise ValidationError(_('The mobile app password must be at least 8 characters long.'))
         crypt_ctx = self.env['res.users']._crypt_context()
-        self.sudo().write({'app_password_hash': crypt_ctx.hash(raw_password)})
+        self.sudo().write({
+            'app_password_hash': crypt_ctx.hash(raw_password),
+            'app_daily_token': False,
+            'app_token_date': False,
+        })
 
     @api.depends('app_password_hash')
     def _compute_has_app_password(self):
