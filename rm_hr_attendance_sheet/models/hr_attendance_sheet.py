@@ -556,7 +556,7 @@ class AttendanceSheet(models.Model):
         worked_hours = 0
         diff_intervals = []
         ot_type = 'wd'
-        status = ""
+        status = False
         note = ""
         act_late = 0
         act_diff = 0
@@ -656,7 +656,7 @@ class AttendanceSheet(models.Model):
         pl_sign_in = time_to_float(tz_localize(wk_interval[0], tz))
         pl_work_hours = interval_to_float(wk_interval)
         pl_sign_out = pl_sign_in + pl_work_hours
-        status = ""
+        status = False
         note = ""
         abs_flag = False
         act_diff = 0
