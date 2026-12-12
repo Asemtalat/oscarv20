@@ -13,11 +13,8 @@ CONTRACT_CALCULATION_METHODS = [
 ]
 
 CONTRACT_APPLICATION_METHODS = [
-    ('on_invoice_line', 'على سطور الفاتورة'),
-    ('periodic_credit_note', 'إشعار دائن دوري'),
+    ('on_invoice_line', 'على الفاتورة'),
     ('on_collection', 'عند التحصيل'),
-    ('on_occurrence', 'عند الحدوث'),
-    ('withholding_tax', 'ضريبة خصم وإضافة (1%)'),
 ]
 
 CONTRACT_FREQUENCIES = [

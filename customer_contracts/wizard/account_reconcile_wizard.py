@@ -553,11 +553,27 @@ class AccountReconcileWizard(models.TransientModel):
 
     @api.onchange('contract_term_line_ids')
     def _onchange_contract_term_lines_edit_mode(self):
-        if self.edit_mode and self.use_contract_terms:
-            selected = self.contract_term_line_ids.filtered('apply')
-            if selected:
+        selected = self.contract_term_line_ids.filtered('apply') if self.use_contract_terms else self.contract_term_line_ids.browse()
+        if selected:
+            # Ensure a write-off journal entry will be created when contract terms are applied.
+            self.allow_partials = False
+            if self.edit_mode:
                 sign = 1 if self.amount_currency >= 0 else -1
                 self.edit_mode_amount_currency = sign * sum(selected.mapped('amount'))
+
+    def reconcile(self):
+        self.ensure_one()
+        selected = self.contract_term_line_ids.filtered('apply') if self.use_contract_terms else self.contract_term_line_ids.browse()
+        if selected and self.allow_partials:
+            self.allow_partials = False
+        result = super().reconcile()
+        if selected:
+            contract_lines = selected.mapped('contract_line_id')
+            if contract_lines:
+                contract_lines.invalidate_recordset(['journal_line_ids', 'applied_amount', 'remaining_amount', 'state'])
+                contract_lines._compute_applied_amounts()
+                contract_lines._compute_usage_state()
+        return result
 
     def _reload_contract_term_lines(self):
         self.ensure_one()

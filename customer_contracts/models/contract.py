@@ -730,7 +730,7 @@ class CustomerContract(models.Model):
         target_date = target_date or fields.Date.context_today(self)
         return self.line_ids.filtered(
             lambda l: (
-                (l.calculation_basis == 'invoices' or l.application_method == 'on_invoice_line')
+                l.application_method == 'on_invoice_line'
                 and l.value_type == 'percentage'
                 and l.state != 'used'
                 and (not l.date_from or l.date_from <= target_date)
@@ -739,12 +739,12 @@ class CustomerContract(models.Model):
         )
 
     def _get_collection_discount_lines(self, target_date=None):
-        """Return collected_amount discount lines active on target_date that are not yet used."""
+        """Return on_collection discount lines active on target_date that are not yet used."""
         self.ensure_one()
         target_date = target_date or fields.Date.context_today(self)
         collection_lines = self.line_ids.filtered(
             lambda l: (
-                l.calculation_basis == 'collected_amount'
+                l.application_method == 'on_collection'
                 and l.state != 'used'
             )
         )
