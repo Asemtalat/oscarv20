@@ -19,7 +19,7 @@
                         </group>
                         <group string="التصفية">
                             <field name="partner_id" context="{'res_partner_search_mode': 'customer'}"/>
-                            <field name="contract_id" options="{'no_create': True}"/>
+                            <field name="contract_id" readonly="1" options="{'no_open': False}"/>
                             <field name="company_id" groups="base.group_multi_company"/>
                             <field name="currency_id" invisible="1"/>
                         </group>
@@ -54,7 +54,13 @@
                                     <field name="contract_id"/>
                                     <field name="partner_id"/>
                                     <field name="month_key"/>
+                                    <field name="sale_order_ids" widget="many2many_tags" readonly="1"/>
                                     <field name="sales_amount" sum="الإجمالي"/>
+                                    <button name="action_open_sale_orders"
+                                            type="object"
+                                            string="فتح"
+                                            icon="fa-external-link"
+                                            invisible="not sale_order_ids"/>
                                 </list>
                             </field>
                         </page>

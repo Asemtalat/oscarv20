@@ -80,11 +80,39 @@ class CustomerContractDiscountAnalysisMonth(models.TransientModel):
     contract_id = fields.Many2one('customer.contract', string='العقد', readonly=True)
     partner_id = fields.Many2one('res.partner', string='العميل', readonly=True)
     month_key = fields.Char(string='الشهر', readonly=True)
+    sale_order_ids = fields.Many2many(
+        'sale.order',
+        string='أوامر البيع',
+        readonly=True,
+    )
     sales_amount = fields.Monetary(
         string='مبيعات الشهر (قبل الضريبة)',
         currency_field='currency_id',
         readonly=True,
     )
+
+    def action_open_sale_orders(self):
+        self.ensure_one()
+        orders = self.sale_order_ids
+        if not orders:
+            return False
+        if len(orders) == 1:
+            return {
+                'type': 'ir.actions.act_window',
+                'name': orders.name,
+                'res_model': 'sale.order',
+                'res_id': orders.id,
+                'view_mode': 'form',
+                'target': 'current',
+            }
+        return {
+            'type': 'ir.actions.act_window',
+            'name': self.env._('أوامر البيع - %s', self.month_key or ''),
+            'res_model': 'sale.order',
+            'view_mode': 'list,form',
+            'domain': [('id', 'in', orders.ids)],
+            'target': 'current',
+        }
 
 
 class CustomerContractDiscountAnalysisWizard(models.TransientModel):
@@ -109,7 +137,9 @@ class CustomerContractDiscountAnalysisWizard(models.TransientModel):
     contract_id = fields.Many2one(
         'customer.contract',
         string='العقد',
-        domain="[('company_id', '=', company_id)]",
+        compute='_compute_contract_id',
+        store=True,
+        readonly=True,
     )
 
     line_ids = fields.One2many(
@@ -123,10 +153,23 @@ class CustomerContractDiscountAnalysisWizard(models.TransientModel):
         string='مبيعات الشهور',
     )
 
-    @api.onchange('partner_id')
-    def _onchange_partner_id(self):
-        if self.partner_id and self.contract_id and self.contract_id.partner_id != self.partner_id.commercial_partner_id:
-            self.contract_id = False
+    @api.depends('partner_id', 'company_id')
+    def _compute_contract_id(self):
+        Contract = self.env['customer.contract']
+        for wizard in self:
+            if not wizard.partner_id:
+                wizard.contract_id = False
+                continue
+            contract = Contract._find_running_contract(
+                partner=wizard.partner_id,
+                company=wizard.company_id,
+            )
+            if not contract:
+                contract = Contract.search([
+                    ('partner_id', '=', wizard.partner_id.commercial_partner_id.id),
+                    ('company_id', '=', wizard.company_id.id),
+                ], order='date_start desc, id desc', limit=1)
+            wizard.contract_id = contract
 
     def action_compute(self):
         self.ensure_one()
@@ -175,6 +218,7 @@ class CustomerContractDiscountAnalysisWizard(models.TransientModel):
 
             # Group sales by calendar month for transparency
             monthly_totals = {}
+            monthly_orders = {}
             for order in analysis['orders']:
                 mkey = order.date_order.strftime('%Y-%m')
                 amt = order.amount_untaxed
@@ -183,12 +227,14 @@ class CustomerContractDiscountAnalysisWizard(models.TransientModel):
                         amt, comp_curr, self.company_id, order.date_order.date()
                     )
                 monthly_totals[mkey] = monthly_totals.get(mkey, 0.0) + amt
+                monthly_orders.setdefault(mkey, []).append(order.id)
 
             for mkey, sales_amt in sorted(monthly_totals.items()):
                 month_cmds.append(Command.create({
                     'contract_id': contract.id,
                     'partner_id': contract.partner_id.id,
                     'month_key': mkey,
+                    'sale_order_ids': [Command.set(monthly_orders.get(mkey, []))],
                     'sales_amount': sales_amt,
                 }))
 
