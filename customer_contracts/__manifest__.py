@@ -26,6 +26,7 @@
         'report/contract_report_views.xml',
         'views/contract_term_views.xml',
         'views/contract_views.xml',
+        'views/customer_branch_views.xml',
         'views/res_partner_views.xml',
         'views/res_config_settings_views.xml',
         'views/product_pricelist_views.xml',

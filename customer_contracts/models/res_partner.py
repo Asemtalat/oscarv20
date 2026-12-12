@@ -22,6 +22,13 @@ class ResPartner(models.Model):
         string='رقم العقد الساري',
         compute='_compute_contract_summary',
     )
+    customer_branch_ids = fields.Many2many(
+        comodel_name='customer.branch',
+        relation='res_partner_customer_branch_rel',
+        column1='partner_id',
+        column2='branch_id',
+        string='الفروع / المنافذ',
+    )
 
     @api.depends('contract_ids.state', 'contract_ids.date_start', 'contract_ids.date_end', 'contract_ids.company_id')
     def _compute_contract_summary(self):

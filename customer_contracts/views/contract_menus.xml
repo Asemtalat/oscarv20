@@ -74,6 +74,12 @@
               action="action_customer_contract_term"
               sequence="10"/>
 
+    <menuitem id="menu_customer_branches"
+              name="الفروع والمنافذ"
+              parent="menu_customer_contracts_config"
+              action="action_customer_branch"
+              sequence="15"/>
+
     <menuitem id="menu_customer_contract_settings"
               name="إعدادات الضرائب والحسابات"
               parent="menu_customer_contracts_config"

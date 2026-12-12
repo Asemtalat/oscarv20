@@ -20,6 +20,34 @@ class SaleOrder(models.Model):
         compute='_compute_allowed_pricelist_ids',
         string='قوائم الأسعار المتاحة',
     )
+    available_customer_branch_ids = fields.Many2many(
+        comodel_name='customer.branch',
+        compute='_compute_available_customer_branch_ids',
+        string='الفروع المتاحة للعميل',
+    )
+    customer_branch_id = fields.Many2one(
+        comodel_name='customer.branch',
+        string='الفرع / المنفذ',
+        domain="[('id', 'in', available_customer_branch_ids)]",
+        index='btree_not_null',
+    )
+
+    @api.depends('partner_id', 'partner_id.customer_branch_ids')
+    def _compute_available_customer_branch_ids(self):
+        for order in self:
+            if order.partner_id:
+                branches = order.partner_id.customer_branch_ids
+                if not branches and order.partner_id.commercial_partner_id != order.partner_id:
+                    branches = order.partner_id.commercial_partner_id.customer_branch_ids
+                order.available_customer_branch_ids = branches
+            else:
+                order.available_customer_branch_ids = self.env['customer.branch']
+
+    @api.onchange('partner_id')
+    def _onchange_partner_id_clear_customer_branch(self):
+        for order in self:
+            if order.customer_branch_id and order.customer_branch_id not in order.available_customer_branch_ids:
+                order.customer_branch_id = False
 
     @api.depends('partner_id', 'company_id', 'contract_id', 'contract_id.pricelist_id')
     def _compute_allowed_pricelist_ids(self):

@@ -23,6 +23,12 @@
                     </div>
                 </button>
             </div>
+            <xpath expr="//field[@name='category_id']" position="after">
+                <field name="customer_branch_ids"
+                       widget="many2many_tags"
+                       options="{'color_field': 'id'}"
+                       placeholder="الفروع أو المنافذ..."/>
+            </xpath>
         </field>
     </record>
 </odoo>

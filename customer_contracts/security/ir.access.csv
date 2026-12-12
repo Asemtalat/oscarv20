@@ -26,3 +26,8 @@ access_customer_contract_pending_term_report,customer.contract.pending.term.repo
 access_customer_contract_discount_analysis_wizard,customer.contract.discount.analysis.wizard,customer.contract.discount.analysis.wizard,customer_contracts.group_contract_sales_user,crud,
 access_customer_contract_discount_analysis_line,customer.contract.discount.analysis.line,customer.contract.discount.analysis.line,customer_contracts.group_contract_sales_user,crud,
 access_customer_contract_discount_analysis_month,customer.contract.discount.analysis.month,customer.contract.discount.analysis.month,customer_contracts.group_contract_sales_user,crud,
+access_customer_branch_base_user,customer.branch.base.user,customer.branch,base.group_user,r,
+access_customer_branch_sales_user,customer.branch.sales.user,customer.branch,customer_contracts.group_contract_sales_user,r,
+access_customer_branch_sales_manager,customer.branch.sales.manager,customer.branch,customer_contracts.group_contract_sales_manager,crud,
+access_customer_branch_accountant,customer.branch.accountant,customer.branch,customer_contracts.group_contract_accountant,crud,
+access_customer_branch_company_restriction,customer.branch.company.restriction,customer.branch,,crud,"[('company_id', 'in', company_ids + [False])]"

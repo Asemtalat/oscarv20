@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_customer_branch_list" model="ir.ui.view">
+        <field name="name">customer.branch.list</field>
+        <field name="model">customer.branch</field>
+        <field name="arch" type="xml">
+            <list string="الفروع والمنافذ">
+                <field name="code" optional="show"/>
+                <field name="name"/>
+                <field name="address" optional="show"/>
+                <field name="phone" optional="show"/>
+                <field name="partner_ids" widget="many2many_tags" optional="show"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+                <field name="active" widget="boolean_toggle" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_customer_branch_form" model="ir.ui.view">
+        <field name="name">customer.branch.form</field>
+        <field name="model">customer.branch</field>
+        <field name="arch" type="xml">
+            <form string="فرع / منفذ">
+                <sheet>
+                    <widget name="web_ribbon" title="مؤرشف" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1>
+                            <field name="name" placeholder="اسم الفرع أو المنفذ..."/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group string="بيانات الفرع / المنفذ">
+                            <field name="code"/>
+                            <field name="address"/>
+                            <field name="phone"/>
+                        </group>
+                        <group string="الإعدادات">
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active"/>
+                        </group>
+                    </group>
+                    <group string="العملاء المرتبطين">
+                        <field name="partner_ids" widget="many2many_tags" nolabel="1" context="{'res_partner_search_mode': 'customer'}"/>
+                    </group>
+                    <group string="ملاحظات">
+                        <field name="notes" nolabel="1" placeholder="ملاحظات..."/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_customer_branch_search" model="ir.ui.view">
+        <field name="name">customer.branch.search</field>
+        <field name="model">customer.branch</field>
+        <field name="arch" type="xml">
+            <search string="بحث في الفروع والمنافذ">
+                <field name="name"/>
+                <field name="code"/>
+                <field name="address"/>
+                <field name="partner_ids"/>
+                <filter name="active" string="نشط" domain="[('active', '=', True)]"/>
+                <filter name="archived" string="مؤرشف" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_customer_branch" model="ir.actions.act_window">
+        <field name="name">الفروع والمنافذ</field>
+        <field name="res_model">customer.branch</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_customer_branch_search"/>
+    </record>
+</odoo>

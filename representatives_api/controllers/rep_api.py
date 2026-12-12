@@ -297,6 +297,16 @@ class RepresentativesAPIController(http.Controller):
             'pricelist_id': pricelist.id if pricelist else None,
             'pricelist_name': pricelist.name if pricelist else None,
             'tags': [{'id': c.id, 'name': c.name} for c in partner.category_id],
+            'branches': [
+                {
+                    'id': b.id,
+                    'name': b.name,
+                    'code': b.code or '',
+                    'address': b.address or '',
+                    'phone': b.phone or '',
+                }
+                for b in getattr(partner, 'customer_branch_ids', ())
+            ],
             'rep_employee_id': partner.rep_employee_id.id if partner.rep_employee_id else None,
             'rep_employee_name': partner.rep_employee_id.name if partner.rep_employee_id else None,
             'salesperson_employee_id': partner.salesperson_emp_id.id if getattr(partner, 'salesperson_emp_id', False) else (partner.rep_employee_id.id if partner.rep_employee_id else None),
@@ -383,6 +393,8 @@ class RepresentativesAPIController(http.Controller):
             'partner_id': order.partner_id.id,
             'partner_name': order.partner_id.display_name,
             'pricelist_id': order.pricelist_id.id if order.pricelist_id else None,
+            'customer_branch_id': order.customer_branch_id.id if getattr(order, 'customer_branch_id', False) else None,
+            'customer_branch_name': order.customer_branch_id.display_name if getattr(order, 'customer_branch_id', False) else None,
             'warehouse_id': order.warehouse_id.id if order.warehouse_id else None,
             'rep_employee_id': rep_emp.id if rep_emp else None,
             'rep_employee_name': rep_emp.name if rep_emp else None,
@@ -823,6 +835,16 @@ class RepresentativesAPIController(http.Controller):
         }
         if ref_key:
             order_vals['client_order_ref'] = ref_key
+        requested_branch_id = payload.get('customer_branch_id') or payload.get('branch_id')
+        if requested_branch_id and 'customer_branch_id' in SaleOrder._fields:
+            try:
+                req_branch_id = int(requested_branch_id)
+            except (TypeError, ValueError):
+                return self._json_response(error='Invalid branch_id', status=400)
+            allowed_branches = getattr(partner, 'customer_branch_ids', request.env['customer.branch'])
+            if req_branch_id not in allowed_branches.ids:
+                return self._json_response(error='Branch does not belong to this customer', status=400)
+            order_vals['customer_branch_id'] = req_branch_id
         commitment_date = payload.get('commitment_date') or payload.get('delivery_date')
         if commitment_date:
             order_vals['commitment_date'] = commitment_date

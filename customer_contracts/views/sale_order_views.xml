@@ -7,7 +7,11 @@
         <field name="arch" type="xml">
             <xpath expr="//field[@name='payment_term_id']" position="after">
                 <field name="allowed_pricelist_ids" invisible="1"/>
+                <field name="available_customer_branch_ids" invisible="1"/>
                 <field name="contract_id"
+                       readonly="state in ('cancel', 'sale')"
+                       options="{'no_create': True}"/>
+                <field name="customer_branch_id"
                        readonly="state in ('cancel', 'sale')"
                        options="{'no_create': True}"/>
             </xpath>
