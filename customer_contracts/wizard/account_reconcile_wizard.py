@@ -553,19 +553,53 @@ class AccountReconcileWizard(models.TransientModel):
 
     @api.onchange('contract_term_line_ids')
     def _onchange_contract_term_lines_edit_mode(self):
-        selected = self.contract_term_line_ids.filtered('apply') if self.use_contract_terms else self.contract_term_line_ids.browse()
-        if selected:
-            # Ensure a write-off journal entry will be created when contract terms are applied.
-            self.allow_partials = False
-            if self.edit_mode:
+        if self.edit_mode and self.use_contract_terms:
+            selected = self.contract_term_line_ids.filtered('apply')
+            if selected:
                 sign = 1 if self.amount_currency >= 0 else -1
                 self.edit_mode_amount_currency = sign * sum(selected.mapped('amount'))
 
     def reconcile(self):
         self.ensure_one()
         selected = self.contract_term_line_ids.filtered('apply') if self.use_contract_terms else self.contract_term_line_ids.browse()
-        if selected and self.allow_partials:
-            self.allow_partials = False
+        if selected and self.allow_partials and not self.edit_mode:
+            # Partial reconciliation WITH contract discounts:
+            # Create a posted write-off entry ONLY for the selected discount total,
+            # then partially reconcile it with the invoice/payment lines so the
+            # uncovered remainder stays open on the invoice.
+            wizard = self.with_context(
+                no_exchange_difference=not all(self.move_line_ids.account_id.mapped('reconcile')),
+                contract_partial_write_off=True,
+            )
+            move_lines_to_reconcile = wizard.move_line_ids._origin
+            do_transfer = wizard.is_transfer_required
+            transfer_move = None
+            if do_transfer:
+                transfer_move = wizard.create_transfer()
+                lines_to_transfer = move_lines_to_reconcile.filtered(
+                    lambda line: line.account_id == wizard.transfer_from_account_id
+                )
+                transfer_line_from = transfer_move.line_ids.filtered(
+                    lambda line: line.account_id == wizard.transfer_from_account_id
+                )
+                transfer_line_to = transfer_move.line_ids.filtered(
+                    lambda line: line.account_id == wizard.reco_account_id
+                )
+                (lines_to_transfer + transfer_line_from).reconcile()
+                move_lines_to_reconcile = move_lines_to_reconcile - lines_to_transfer + transfer_line_to
+
+            write_off_move = wizard.create_write_off()
+            write_off_line_to_reconcile = write_off_move.line_ids[0]
+            move_lines_to_reconcile += write_off_line_to_reconcile
+            self.env['account.move.line']._reconcile_plan([[move_lines_to_reconcile, write_off_line_to_reconcile]])
+
+            contract_lines = selected.mapped('contract_line_id')
+            if contract_lines:
+                contract_lines.invalidate_recordset(['journal_line_ids', 'applied_amount', 'remaining_amount', 'state'])
+                contract_lines._compute_applied_amounts()
+                contract_lines._compute_usage_state()
+            return move_lines_to_reconcile if not do_transfer else (move_lines_to_reconcile + transfer_move.line_ids)
+
         result = super().reconcile()
         if selected:
             contract_lines = selected.mapped('contract_line_id')
@@ -609,6 +643,10 @@ class AccountReconcileWizard(models.TransientModel):
         sign = 1 if amount_currency >= 0 else -1
         total_covered_curr = sum(selected.mapped('amount'))
         abs_diff_curr = abs(amount_currency)
+        is_partial_contract_wo = bool(
+            self.env.context.get('contract_partial_write_off')
+            or (self.allow_partials and not self.edit_mode)
+        )
 
         if not self.edit_mode and total_covered_curr > abs_diff_curr + (curr.rounding if curr else 0.01):
             raise UserError(self.env._(
@@ -618,11 +656,21 @@ class AccountReconcileWizard(models.TransientModel):
             ))
 
         remaining_curr = abs_diff_curr - total_covered_curr
-        if curr and not curr.is_zero(remaining_curr) and not self.account_id:
+        if not is_partial_contract_wo and curr and not curr.is_zero(remaining_curr) and not self.account_id:
             raise UserError(self.env._(
                 "يوجد متبقي من فرق السداد (%s) لم يتم تغطيته ببنود العقد؛ يرجى تحديد حساب لفرق التسوية أو تغطية المبلغ بالكامل.",
                 formatLang(self.env, remaining_curr, currency_obj=curr),
             ))
+
+        rate = abs(amount / amount_currency) if amount_currency else 1.0
+        if is_partial_contract_wo:
+            wo_amount_currency = sign * total_covered_curr
+            wo_amount = wo_amount_currency if curr == comp_curr else comp_curr.round(wo_amount_currency * rate)
+            needs_remaining_line = False
+        else:
+            wo_amount_currency = amount_currency
+            wo_amount = amount
+            needs_remaining_line = bool(curr and not curr.is_zero(remaining_curr))
 
         # First line MUST be reco_account_id because AccountReconcileWizard.reconcile()
         # picks write_off_move.line_ids[0] for reconciliation.
@@ -632,15 +680,13 @@ class AccountReconcileWizard(models.TransientModel):
                 'account_id': self.reco_account_id.id,
                 'partner_id': partner.id,
                 'currency_id': curr.id,
-                'amount_currency': -amount_currency,
-                'balance': -amount,
+                'amount_currency': -wo_amount_currency,
+                'balance': -wo_amount,
                 'contract_id': self.contract_id.id,
             }),
         ]
 
-        rate = abs(amount / amount_currency) if amount_currency else 1.0
         running_balance = 0.0
-        needs_remaining_line = bool(curr and not curr.is_zero(remaining_curr))
 
         for idx, wline in enumerate(selected):
             account = wline.account_id or self.account_id
@@ -651,7 +697,7 @@ class AccountReconcileWizard(models.TransientModel):
             if curr == comp_curr:
                 line_balance = line_amt_curr
             elif is_last_without_rem:
-                line_balance = amount - running_balance
+                line_balance = wo_amount - running_balance
             else:
                 line_balance = comp_curr.round(line_amt_curr * rate)
             running_balance += line_balance
