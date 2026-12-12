@@ -598,15 +598,29 @@ class RepresentativesAPIController(http.Controller):
         if not auth_emp:
             return self._json_response(error='Unauthorized', status=401)
         company = auth_emp.company_id or request.env.company
-        pricelists = request.env['product.pricelist'].sudo().search([
+        Pricelist = request.env['product.pricelist'].sudo()
+        partner_id = kwargs.get('partner_id')
+        has_is_offer = 'is_offer' in Pricelist._fields
+        domain = [
             ('active', '=', True),
             ('company_id', 'in', [company.id, False]),
-        ], order='sequence asc, id asc')
+        ]
+        if partner_id:
+            partner = request.env['res.partner'].sudo().browse(int(partner_id)).exists()
+            default_pl = self._get_partner_pricelist(partner, company) if partner else Pricelist
+            allowed_ids = set(default_pl.ids)
+            if has_is_offer:
+                offer_pls = Pricelist.search(domain + [('is_offer', '=', True)])
+                allowed_ids.update(offer_pls.ids)
+            pricelists = Pricelist.browse(list(allowed_ids)).exists().sorted(lambda p: (p.sequence, p.id))
+        else:
+            pricelists = Pricelist.search(domain, order='sequence asc, id asc')
         return self._json_response(data=[
             {
                 'id': p.id,
                 'name': p.name,
                 'currency': p.currency_id.name if p.currency_id else 'EGP',
+                'is_offer': bool(getattr(p, 'is_offer', False)),
             }
             for p in pricelists
         ])
@@ -768,14 +782,18 @@ class RepresentativesAPIController(http.Controller):
             if existing:
                 return self._json_response(data=self._serialize_order(existing), status=200)
 
-        pricelist = False
+        default_pricelist = self._get_partner_pricelist(partner, wh.company_id)
+        pricelist = default_pricelist
         if payload.get('pricelist_id'):
             try:
-                pricelist = request.env['product.pricelist'].sudo().browse(int(payload['pricelist_id'])).exists()
+                req_pl = request.env['product.pricelist'].sudo().browse(int(payload['pricelist_id'])).exists()
             except (TypeError, ValueError):
                 return self._json_response(error='Invalid pricelist_id', status=400)
-        if not pricelist:
-            pricelist = self._get_partner_pricelist(partner, wh.company_id)
+            if req_pl and (
+                req_pl == default_pricelist
+                or bool(getattr(req_pl, 'is_offer', False))
+            ):
+                pricelist = req_pl
         SaleOrderLine = request.env['sale.order.line'].sudo()
         uom_field = 'product_uom_id' if 'product_uom_id' in SaleOrderLine._fields else 'product_uom'
 

@@ -6,11 +6,11 @@
         <field name="arch" type="xml">
             <list string="عقود العملاء"
                   decoration-info="state == 'draft'"
-                  decoration-success="state == 'running' and days_remaining &gt; 30"
-                  decoration-warning="state == 'running' and days_remaining &lt;= 30 and days_remaining &gt; 7"
-                  decoration-danger="state == 'running' and days_remaining &lt;= 7"
+                  decoration-success="state == 'running' and not is_at_risk"
+                  decoration-danger="is_at_risk"
                   decoration-muted="state in ('expired', 'cancelled')">
                 <field name="currency_id" column_invisible="1"/>
+                <field name="is_at_risk" column_invisible="1"/>
                 <field name="name"/>
                 <field name="contract_title" optional="show"/>
                 <field name="partner_id"/>
@@ -19,6 +19,12 @@
                 <field name="date_end"/>
                 <field name="days_remaining" string="أيام متبقية" optional="show"/>
                 <field name="annual_target" optional="show"/>
+                <field name="estimated_discount_pct" optional="show"/>
+                <field name="actual_discount_pct" optional="show"/>
+                <field name="risk_status" widget="badge"
+                       decoration-success="risk_status == 'safe'"
+                       decoration-danger="risk_status == 'at_risk'"
+                       optional="show"/>
                 <field name="total_invoice_discount_pct" optional="show"/>
                 <field name="total_annual_fixed_commitments" optional="show"/>
                 <field name="total_applied_amount" optional="show"/>
@@ -59,12 +65,6 @@
                             class="btn-secondary"
                             invisible="state != 'running'"
                             groups="customer_contracts.group_contract_accountant,customer_contracts.group_contract_manager"/>
-                    <button name="action_create_amendment"
-                            string="عمل ملحق / تجديد"
-                            type="object"
-                            class="btn-secondary"
-                            invisible="state not in ('running', 'expired')"
-                            groups="customer_contracts.group_contract_sales_manager,customer_contracts.group_contract_accountant,customer_contracts.group_contract_manager"/>
                     <button name="action_expire"
                             string="تحويل لمنتهي"
                             type="object"
@@ -153,9 +153,15 @@
 
                     <group string="ملخص الالتزامات والخصومات">
                         <group>
-                            <field name="total_invoice_discount_pct" readonly="1"/>
+                            <field name="estimated_discount_pct" readonly="state != 'draft'"/>
+                            <field name="actual_discount_pct" readonly="1"/>
+                            <field name="risk_status" widget="badge"
+                                   decoration-success="risk_status == 'safe'"
+                                   decoration-danger="risk_status == 'at_risk'"
+                                   readonly="1"/>
                         </group>
                         <group>
+                            <field name="total_invoice_discount_pct" readonly="1"/>
                             <field name="total_annual_fixed_commitments" readonly="1"/>
                         </group>
                     </group>
@@ -187,7 +193,7 @@
                                            optional="show"/>
                                     <field name="notes" optional="show"/>
                                     <field name="application_method" optional="hide"/>
-                                    <field name="frequency" optional="hide"/>
+                                    <field name="frequency" optional="show"/>
                                     <field name="is_target_based" optional="hide"/>
                                     <field name="target_amount" invisible="not is_target_based" optional="hide"/>
                                     <field name="subject_to_vat_14" optional="hide"/>
@@ -237,6 +243,9 @@
                 <filter name="expiring_soon"
                         string="ينتهي خلال 30 يوم"
                         domain="[('state', '=', 'running'), ('date_end', '&gt;=', context_today().strftime('%Y-%m-%d')), ('date_end', '&lt;=', (context_today() + relativedelta(days=30)).strftime('%Y-%m-%d'))]"/>
+                <filter name="at_risk"
+                        string="عقود مهددة بالخسارة"
+                        domain="[('is_at_risk', '=', True)]"/>
                 <filter name="auto_renew" string="تجديد تلقائي" domain="[('auto_renew', '=', True)]"/>
                 <group>
                     <filter name="group_partner" string="العميل" domain="[]" context="{'group_by': 'partner_id'}"/>
@@ -252,6 +261,14 @@
         <field name="name">عقود العملاء</field>
         <field name="res_model">customer.contract</field>
         <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_customer_contract_search"/>
+    </record>
+
+    <record id="action_customer_contracts_at_risk" model="ir.actions.act_window">
+        <field name="name">عقود مهددة بالخسارة</field>
+        <field name="res_model">customer.contract</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('is_at_risk', '=', True)]</field>
         <field name="search_view_id" ref="view_customer_contract_search"/>
     </record>
 </odoo>

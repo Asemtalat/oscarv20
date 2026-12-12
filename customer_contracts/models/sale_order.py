@@ -15,6 +15,29 @@ class SaleOrder(models.Model):
         index='btree_not_null',
         domain="[('partner_id', 'child_of', partner_id), ('company_id', '=', company_id), ('state', '=', 'running')]",
     )
+    allowed_pricelist_ids = fields.Many2many(
+        comodel_name='product.pricelist',
+        compute='_compute_allowed_pricelist_ids',
+        string='قوائم الأسعار المتاحة',
+    )
+
+    @api.depends('partner_id', 'company_id', 'contract_id', 'contract_id.pricelist_id')
+    def _compute_allowed_pricelist_ids(self):
+        Pricelist = self.env['product.pricelist']
+        for order in self:
+            company_id = order.company_id.id or self.env.company.id
+            offer_pricelists = Pricelist.search([
+                ('is_offer', '=', True),
+                '|',
+                ('company_id', '=', False),
+                ('company_id', '=', company_id),
+            ])
+            allowed = offer_pricelists
+            if order.partner_id and order.partner_id.property_product_pricelist:
+                allowed |= order.partner_id.property_product_pricelist
+            if order.contract_id and order.contract_id.pricelist_id:
+                allowed |= order.contract_id.pricelist_id
+            order.allowed_pricelist_ids = allowed
 
     @api.depends('partner_id', 'partner_shipping_id', 'company_id', 'date_order')
     def _compute_contract_id(self):
@@ -72,6 +95,7 @@ class SaleOrderLine(models.Model):
         'order_id.contract_id',
         'order_id.date_order',
         'order_id.contract_id.line_ids.application_method',
+        'order_id.contract_id.line_ids.calculation_basis',
         'order_id.contract_id.line_ids.value_type',
         'order_id.contract_id.line_ids.rate',
         'order_id.contract_id.line_ids.date_from',

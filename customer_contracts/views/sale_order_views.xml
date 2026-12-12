@@ -5,10 +5,15 @@
         <field name="model">sale.order</field>
         <field name="inherit_id" ref="sale.view_order_form"/>
         <field name="arch" type="xml">
-            <xpath expr="//group[@name='order_details']" position="inside">
+            <xpath expr="//field[@name='payment_term_id']" position="after">
+                <field name="allowed_pricelist_ids" invisible="1"/>
                 <field name="contract_id"
                        readonly="state in ('cancel', 'sale')"
                        options="{'no_create': True}"/>
+            </xpath>
+
+            <xpath expr="//field[@name='pricelist_id']" position="attributes">
+                <attribute name="domain">[('id', 'in', allowed_pricelist_ids)]</attribute>
             </xpath>
 
             <xpath expr="//field[@name='order_line']/list/field[@name='discount']" position="before">

@@ -22,6 +22,12 @@
               action="action_customer_contracts_expiring_soon"
               sequence="20"/>
 
+    <menuitem id="menu_customer_contracts_at_risk"
+              name="عقود مهددة بالخسارة"
+              parent="menu_customer_contracts_main"
+              action="action_customer_contracts_at_risk"
+              sequence="30"/>
+
     <menuitem id="menu_customer_contracts_reports"
               name="التقارير"
               parent="menu_customer_contracts_root"
@@ -32,6 +38,12 @@
               parent="menu_customer_contracts_reports"
               action="action_customer_contract_report_wizard"
               sequence="10"/>
+
+    <menuitem id="menu_customer_contract_discount_analysis_report"
+              name="تقرير تحليل نسب الخصومات"
+              parent="menu_customer_contracts_reports"
+              action="action_customer_contract_discount_analysis_wizard"
+              sequence="15"/>
 
     <menuitem id="menu_customer_contract_pending_terms"
               name="بنود متوقعة لم تُسجّل بعد"

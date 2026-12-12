@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_customer_contract_discount_analysis_wizard_form" model="ir.ui.view">
+        <field name="name">customer.contract.discount.analysis.wizard.form</field>
+        <field name="model">customer.contract.discount.analysis.wizard</field>
+        <field name="arch" type="xml">
+            <form string="تقرير تحليل نسب الخصومات">
+                <header>
+                    <button name="action_compute"
+                            string="احتساب (Compute)"
+                            type="object"
+                            class="btn-primary"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group string="الفترة">
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                        </group>
+                        <group string="التصفية">
+                            <field name="partner_id" context="{'res_partner_search_mode': 'customer'}"/>
+                            <field name="contract_id" options="{'no_create': True}"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="currency_id" invisible="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page name="summary" string="ملخص نسب الخصومات">
+                            <field name="line_ids" readonly="1">
+                                <list decoration-success="risk_status == 'safe'"
+                                      decoration-danger="risk_status == 'at_risk'">
+                                    <field name="currency_id" column_invisible="1"/>
+                                    <field name="contract_id"/>
+                                    <field name="partner_id"/>
+                                    <field name="months_count"/>
+                                    <field name="total_fixed_discounts" sum="الإجمالي"/>
+                                    <field name="monthly_fixed_share"/>
+                                    <field name="period_fixed_share" sum="الإجمالي"/>
+                                    <field name="total_sales" sum="الإجمالي"/>
+                                    <field name="fixed_discount_pct"/>
+                                    <field name="lines_discount_pct"/>
+                                    <field name="actual_discount_pct"/>
+                                    <field name="estimated_discount_pct"/>
+                                    <field name="risk_status" widget="badge"
+                                           decoration-success="risk_status == 'safe'"
+                                           decoration-danger="risk_status == 'at_risk'"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page name="monthly_sales" string="تفصيل مبيعات الشهور">
+                            <field name="month_line_ids" readonly="1">
+                                <list>
+                                    <field name="currency_id" column_invisible="1"/>
+                                    <field name="contract_id"/>
+                                    <field name="partner_id"/>
+                                    <field name="month_key"/>
+                                    <field name="sales_amount" sum="الإجمالي"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_customer_contract_discount_analysis_wizard" model="ir.actions.act_window">
+        <field name="name">تقرير تحليل نسب الخصومات</field>
+        <field name="res_model">customer.contract.discount.analysis.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">current</field>
+    </record>
+</odoo>
+

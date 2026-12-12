@@ -3,9 +3,7 @@ from odoo import api, fields, models
 
 CONTRACT_CALCULATION_BASIS = [
     ('collected_amount', 'المبلغ المحصل'),
-    ('net_sales', 'صافي المبيعات (الفواتير - المرتجعات)'),
-    ('gross_sales', 'إجمالي المبيعات (الفواتير)'),
-    ('invoice_line', 'قيمة سطر الفاتورة'),
+    ('invoices', 'الفواتير'),
 ]
 
 CONTRACT_CALCULATION_METHODS = [
@@ -24,10 +22,7 @@ CONTRACT_APPLICATION_METHODS = [
 
 CONTRACT_FREQUENCIES = [
     ('once', 'مرة واحدة'),
-    ('monthly', 'شهري'),
-    ('quarterly', 'ربع سنوي'),
-    ('semi_annual', 'نصف سنوي'),
-    ('yearly', 'سنوي'),
+    ('every_time', 'كل مرة'),
 ]
 
 

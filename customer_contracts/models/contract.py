@@ -14,6 +14,7 @@ from .contract_term import (
 
 ANNUALIZATION_MULTIPLIERS = {
     'once': 1.0,
+    'every_time': 1.0,
     'monthly': 12.0,
     'quarterly': 4.0,
     'semi_annual': 2.0,
@@ -158,6 +159,34 @@ class CustomerContract(models.Model):
         currency_field='currency_id',
         tracking=True,
     )
+    estimated_discount_pct = fields.Float(
+        string='نسبة الخصومات التقديرية (%)',
+        digits='Discount',
+        default=0.0,
+        tracking=True,
+        help='النسبة التقديرية للخصومات وتُغلق تلقائياً بمجرد تفعيل العقد.',
+    )
+    actual_discount_pct = fields.Float(
+        string='نسبة الخصومات الفعلية (%)',
+        digits=(16, 4),
+        compute='_compute_discount_risk',
+        store=True,
+    )
+    is_at_risk = fields.Boolean(
+        string='مهدد بالخسارة',
+        compute='_compute_discount_risk',
+        store=True,
+        index=True,
+    )
+    risk_status = fields.Selection(
+        selection=[
+            ('safe', 'سليم'),
+            ('at_risk', 'مهدد بالخسارة'),
+        ],
+        string='حالة الخصومات',
+        compute='_compute_discount_risk',
+        store=True,
+    )
     signed_contract_file = fields.Binary(
         string='صورة العقد الموقعة',
         attachment=True,
@@ -263,6 +292,85 @@ class CustomerContract(models.Model):
             contract.total_annual_fixed_commitments = annual_fixed
             contract.total_applied_amount = applied_total
 
+    @api.model
+    def _count_inclusive_months(self, date_from, date_to):
+        if not date_from or not date_to or date_to < date_from:
+            return 0
+        return (date_to.year - date_from.year) * 12 + (date_to.month - date_from.month) + 1
+
+    def _compute_period_discount_analysis(self, date_from, date_to):
+        """Return detailed discount vs. sales analysis matching the Excel specification."""
+        self.ensure_one()
+        months = self._count_inclusive_months(date_from, date_to)
+        fixed_lines = self.line_ids.filtered(lambda l: l.value_type == 'fixed')
+        pct_lines = self.line_ids.filtered(lambda l: l.value_type == 'percentage')
+
+        total_fixed = sum(fixed_lines.mapped('fixed_amount'))
+        monthly_share = total_fixed / 12.0 if total_fixed else 0.0
+        period_fixed_share = monthly_share * months
+
+        # Sum untaxed sales from confirmed sale orders in the selected period
+        so_domain = [
+            ('company_id', '=', self.company_id.id),
+            ('partner_id', 'child_of', self.partner_id.commercial_partner_id.id),
+            ('state', 'in', ('sale', 'done')),
+            ('date_order', '>=', fields.Datetime.to_datetime(date_from)),
+            ('date_order', '<=', fields.Datetime.to_datetime(date_to).replace(hour=23, minute=59, second=59)),
+        ]
+        orders = self.env['sale.order'].search(so_domain)
+        total_sales = 0.0
+        for order in orders:
+            amt = order.amount_untaxed
+            if order.currency_id and self.currency_id and order.currency_id != self.currency_id:
+                amt = order.currency_id._convert(
+                    amt, self.currency_id, self.company_id, order.date_order.date()
+                )
+            total_sales += amt
+
+        fixed_pct = (period_fixed_share / total_sales * 100.0) if total_sales > 0 else 0.0
+        lines_pct = sum(pct_lines.mapped('rate'))
+        actual_pct = fixed_pct + lines_pct
+        estimated_pct = self.estimated_discount_pct or 0.0
+        is_at_risk = (actual_pct > estimated_pct) if estimated_pct > 0 else False
+
+        return {
+            'months': months,
+            'total_fixed': total_fixed,
+            'monthly_share': monthly_share,
+            'period_fixed_share': period_fixed_share,
+            'total_sales': total_sales,
+            'fixed_pct': fixed_pct,
+            'lines_pct': lines_pct,
+            'actual_pct': actual_pct,
+            'estimated_pct': estimated_pct,
+            'is_at_risk': is_at_risk,
+            'orders': orders,
+        }
+
+    @api.depends(
+        'date_start',
+        'date_end',
+        'partner_id',
+        'estimated_discount_pct',
+        'line_ids.value_type',
+        'line_ids.fixed_amount',
+        'line_ids.rate',
+        'sale_order_ids.state',
+        'sale_order_ids.amount_untaxed',
+        'sale_order_ids.date_order',
+    )
+    def _compute_discount_risk(self):
+        for contract in self:
+            if not contract.partner_id or not contract.date_start or not contract.date_end:
+                contract.actual_discount_pct = 0.0
+                contract.is_at_risk = False
+                contract.risk_status = 'safe'
+                continue
+            analysis = contract._compute_period_discount_analysis(contract.date_start, contract.date_end)
+            contract.actual_discount_pct = analysis['actual_pct']
+            contract.is_at_risk = analysis['is_at_risk']
+            contract.risk_status = 'at_risk' if analysis['is_at_risk'] else 'safe'
+
     @api.depends('date_end', 'state')
     def _compute_days_remaining(self):
         today = fields.Date.context_today(self)
@@ -340,7 +448,21 @@ class CustomerContract(models.Model):
             'total_invoice_discount_pct',
             'total_annual_fixed_commitments',
             'total_applied_amount',
+            'actual_discount_pct',
+            'is_at_risk',
+            'risk_status',
         }
+        if (
+            not self.env.context.get('skip_contract_lock_check')
+            and not self.env.su
+            and 'estimated_discount_pct' in vals
+        ):
+            confirmed = self.filtered(lambda c: c.state != 'draft')
+            if confirmed:
+                raise AccessError(self.env._(
+                    "لا يمكن تعديل نسبة الخصومات التقديرية بعد تفعيل العقد (%s).",
+                    ', '.join(confirmed.mapped('name')),
+                ))
         if (
             not self.env.context.get('skip_contract_lock_check')
             and not self.env.su
@@ -608,20 +730,21 @@ class CustomerContract(models.Model):
         target_date = target_date or fields.Date.context_today(self)
         return self.line_ids.filtered(
             lambda l: (
-                l.application_method == 'on_invoice_line'
+                (l.calculation_basis == 'invoices' or l.application_method == 'on_invoice_line')
                 and l.value_type == 'percentage'
+                and l.state != 'used'
                 and (not l.date_from or l.date_from <= target_date)
                 and (not l.date_to or l.date_to >= target_date)
             )
         )
 
     def _get_collection_discount_lines(self, target_date=None):
-        """Return on_collection/withholding_tax lines active on target_date, or all if outside contract dates."""
+        """Return collected_amount discount lines active on target_date that are not yet used."""
         self.ensure_one()
         target_date = target_date or fields.Date.context_today(self)
         collection_lines = self.line_ids.filtered(
             lambda l: (
-                l.application_method in ('on_collection', 'withholding_tax')
+                l.calculation_basis == 'collected_amount'
                 and l.state != 'used'
             )
         )
@@ -789,6 +912,12 @@ class CustomerContract(models.Model):
     def _cron_generate_periodic_credit_notes(self):
         running_contracts = self.search([('state', '=', 'running')])
         running_contracts._generate_periodic_credit_notes(include_ongoing=False)
+        # Also refresh usage states for recurring lines whose date_to has passed,
+        # and recompute discount risk ratios.
+        all_lines = running_contracts.mapped('line_ids')
+        if all_lines:
+            all_lines._compute_usage_state()
+        running_contracts._compute_discount_risk()
 
 
 class CustomerContractLine(models.Model):
@@ -842,7 +971,7 @@ class CustomerContractLine(models.Model):
         selection=CONTRACT_FREQUENCIES,
         string='التكرار',
         required=True,
-        default='monthly',
+        default='once',
     )
     value_type = fields.Selection(
         selection=[
@@ -985,23 +1114,23 @@ class CustomerContractLine(models.Model):
 
     def _is_single_use_line(self):
         self.ensure_one()
-        return (
-            self.application_method in ('on_collection', 'withholding_tax', 'on_occurrence')
-            or (self.application_method == 'periodic_credit_note' and self.frequency == 'once')
-        )
+        return self.frequency == 'once'
 
     @api.depends(
         'application_method',
         'frequency',
+        'date_to',
         'journal_line_ids',
         'journal_line_ids.parent_state',
         'journal_line_ids.tax_line_id',
         'journal_line_ids.account_id.account_type',
     )
     def _compute_usage_state(self):
+        today = fields.Date.context_today(self)
         for line in self:
-            if not line._is_single_use_line():
-                line.state = 'unused'
+            if line.frequency == 'every_time':
+                # Recurring line stays active until its end date passes.
+                line.state = 'used' if (line.date_to and line.date_to < today) else 'unused'
                 continue
             posted_uses = line.journal_line_ids.filtered(
                 lambda aml: (
