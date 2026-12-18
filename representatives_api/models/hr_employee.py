@@ -122,6 +122,16 @@ class HrEmployee(models.Model):
     app_delivery_count = fields.Integer(compute='_compute_app_activity_counts')
     app_return_count = fields.Integer(compute='_compute_app_activity_counts')
 
+    # Per-employee Mobile App module visibility permissions
+    app_show_products = fields.Boolean(string='Show Products', default=True)
+    app_show_customers = fields.Boolean(string='Show Customers', default=True)
+    app_show_orders = fields.Boolean(string='Show Sales Orders', default=True)
+    app_show_deliveries = fields.Boolean(string='Show Deliveries', default=True)
+    app_show_invoices = fields.Boolean(string='Show Invoices', default=True)
+    app_show_payments = fields.Boolean(string='Show Payments', default=True)
+    app_show_returns = fields.Boolean(string='Show Returns', default=True)
+    app_show_gifts = fields.Boolean(string='Show Gift Disbursement', default=True)
+
     def _auto_init(self):
         cr = self.env.cr
         cr.execute("""
@@ -317,13 +327,31 @@ class HrEmployee(models.Model):
     def generate_app_daily_token(self):
         self.ensure_one()
         today = fields.Date.context_today(self)
-        emp_sudo = self.sudo()
-        if not emp_sudo.app_daily_token or emp_sudo.app_token_date != today:
-            emp_sudo.write({
-                'app_daily_token': secrets.token_urlsafe(32),
-                'app_token_date': today,
-            })
-        return emp_sudo.app_daily_token
+        new_token = secrets.token_urlsafe(32)
+        cr = self.env.cr
+        # Atomic single-row update only when token is missing or expired,
+        # avoiding ORM write contention when multiple devices log in together.
+        cr.execute(
+            """
+            UPDATE hr_employee
+               SET app_daily_token = %s,
+                   app_token_date = %s
+             WHERE id = %s
+               AND (app_daily_token IS NULL OR app_token_date IS DISTINCT FROM %s)
+         RETURNING app_daily_token
+            """,
+            (new_token, today, self.id, today),
+        )
+        row = cr.fetchone()
+        if row:
+            self.invalidate_recordset(['app_daily_token', 'app_token_date'])
+            return row[0]
+        cr.execute(
+            "SELECT app_daily_token FROM hr_employee WHERE id = %s",
+            (self.id,),
+        )
+        existing = cr.fetchone()
+        return existing[0] if existing and existing[0] else new_token
 
     def get_app_warehouse(self):
         self.ensure_one()

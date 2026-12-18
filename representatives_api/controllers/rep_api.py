@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
 import json
 import logging
+import random
+import time
+
+import psycopg2
 from odoo import Command, SUPERUSER_ID, fields, http
 from odoo.exceptions import UserError, ValidationError
 from odoo.http import request
@@ -32,6 +36,40 @@ class RepresentativesAPIController(http.Controller):
         model = request.env[model_name]
         user = self._shared_app_user()
         return model.with_user(user).sudo() if user else model.sudo()
+
+    @staticmethod
+    def _is_transient_db_lock(exc):
+        pgcode = getattr(exc, 'pgcode', None) or getattr(getattr(exc, 'orig', None), 'pgcode', None)
+        if pgcode in ('40001', '40P01', '55P03'):
+            return True
+        msg = str(exc).lower()
+        return 'could not serialize access' in msg or 'deadlock detected' in msg
+
+    def _run_with_concurrency_retry(self, fn, max_attempts=3):
+        """Run a transactional block with savepoint + retry on PostgreSQL lock/serialization errors."""
+        for attempt in range(1, max_attempts + 1):
+            try:
+                with request.env.cr.savepoint():
+                    return fn()
+            except (psycopg2.Error, Exception) as exc:
+                if attempt < max_attempts and self._is_transient_db_lock(exc):
+                    time.sleep(0.05 * attempt + random.uniform(0.0, 0.05))
+                    continue
+                raise
+
+    @staticmethod
+    def _pagination_params(default_limit=100, max_limit=500):
+        try:
+            limit = int(request.params.get('limit') or default_limit)
+        except (TypeError, ValueError):
+            limit = default_limit
+        try:
+            offset = int(request.params.get('offset') or 0)
+        except (TypeError, ValueError):
+            offset = 0
+        limit = max(1, min(limit, max_limit))
+        offset = max(0, offset)
+        return limit, offset
 
     @http.route(['/api/rep/config'], type='http', auth='public', methods=['GET'], csrf=False, cors='*')
     def rep_app_config(self, **kwargs):
@@ -252,8 +290,19 @@ class RepresentativesAPIController(http.Controller):
                 'code': wh.code,
                 'lot_stock_id': wh.lot_stock_id.id,
                 'return_picking_type_id': wh.return_picking_type_id.id if wh.return_picking_type_id else None,
+                'gift_picking_type_id': wh.gift_picking_type_id.id if wh.gift_picking_type_id else None,
             } if wh else None,
             'journal': self._serialize_journal(journal) if journal else None,
+            'permissions': {
+                'products': bool(emp.app_show_products),
+                'customers': bool(emp.app_show_customers),
+                'orders': bool(emp.app_show_orders),
+                'deliveries': bool(emp.app_show_deliveries),
+                'invoices': bool(emp.app_show_invoices),
+                'payments': bool(emp.app_show_payments),
+                'returns': bool(emp.app_show_returns),
+                'gifts': bool(emp.app_show_gifts),
+            },
         }
         if include_subordinates and emp.is_app_supervisor:
             subs = request.env['hr.employee'].sudo().search([
@@ -383,6 +432,12 @@ class RepresentativesAPIController(http.Controller):
                 'price_total': line.price_total,
             })
         rep_emp = order.rep_employee_id or getattr(order, 'sales_person', False)
+        product_lines = order.order_line.filtered(lambda l: not l.display_type)
+        amount_goods = sum(line.price_unit * line.product_uom_qty for line in product_lines)
+        amount_discount = sum(
+            line.price_unit * line.product_uom_qty * ((line.discount or 0.0) / 100.0)
+            for line in product_lines
+        )
         return {
             'id': order.id,
             'name': order.name,
@@ -400,6 +455,8 @@ class RepresentativesAPIController(http.Controller):
             'rep_employee_name': rep_emp.name if rep_emp else None,
             'salesperson_user_id': order.user_id.id if order.user_id else None,
             'salesperson_employee_id': order.sales_person.id if getattr(order, 'sales_person', False) else (rep_emp.id if rep_emp else None),
+            'amount_goods': round(amount_goods, 2),
+            'amount_discount': round(amount_discount, 2),
             'amount_untaxed': order.amount_untaxed,
             'amount_tax': order.amount_tax,
             'amount_total': order.amount_total,
@@ -534,7 +591,7 @@ class RepresentativesAPIController(http.Controller):
                 status=503,
             )
 
-        token = emp.generate_app_daily_token()
+        token = self._run_with_concurrency_retry(emp.generate_app_daily_token)
         profile = self._serialize_employee_profile(emp, include_subordinates=True)
         return self._json_response(data={'token': token, 'profile': profile})
 
@@ -762,7 +819,8 @@ class RepresentativesAPIController(http.Controller):
                 domain = ['|', ('rep_employee_id', 'in', target_ids), ('sales_person', 'in', target_ids)]
             else:
                 domain = [('rep_employee_id', 'in', target_ids)]
-            orders = SaleOrder.search(domain, order='date_order desc, id desc')
+            limit, offset = self._pagination_params()
+            orders = SaleOrder.search(domain, order='date_order desc, id desc', limit=limit, offset=offset)
             return self._json_response(data=[self._serialize_order(o) for o in orders])
 
         payload = self._parse_json()
@@ -818,9 +876,13 @@ class RepresentativesAPIController(http.Controller):
             product = request.env['product.product'].sudo().browse(int(prod_id)).exists()
             if not product:
                 return self._json_response(error=f'Product {prod_id} not found', status=404)
+            discount = float(item.get('discount') or 0.0)
+            if discount < 0 or discount > 100:
+                return self._json_response(error='Line discount must be between 0 and 100', status=400)
             order_lines.append(Command.create({
                 'product_id': product.id,
                 'product_uom_qty': qty,
+                'discount': discount,
                 uom_field: product.uom_id.id,
             }))
 
@@ -855,10 +917,13 @@ class RepresentativesAPIController(http.Controller):
             order_vals['sales_person_id'] = work_contact.id
 
         try:
-            with request.env.cr.savepoint():
-                order = SaleOrder.with_company(wh.company_id).sudo().create(order_vals)
+            def _create_order():
+                created = SaleOrder.with_company(wh.company_id).sudo().create(order_vals)
                 if payload.get('confirm', True):
-                    order.action_confirm()
+                    created.action_confirm()
+                return created
+
+            order = self._run_with_concurrency_retry(_create_order)
         except (ValidationError, UserError) as exc:
             return self._json_response(error=str(exc), status=422)
         except Exception as exc:
@@ -937,7 +1002,8 @@ class RepresentativesAPIController(http.Controller):
             domain.append(('sale_id', '=', int(request.params['sale_id'])))
         if request.params.get('state'):
             domain.append(('state', '=', request.params['state']))
-        pickings = Picking.search(domain, order='id desc')
+        limit, offset = self._pagination_params()
+        pickings = Picking.search(domain, order='id desc', limit=limit, offset=offset)
         return self._json_response(data=[self._serialize_picking(p) for p in pickings])
 
     @http.route(['/api/rep/deliveries/<int:picking_id>/validate'],
@@ -1110,7 +1176,8 @@ class RepresentativesAPIController(http.Controller):
             domain.append(('rep_employee_id', '=', target_emp.id))
         else:
             domain.append(('rep_employee_id', 'in', scope_emp_ids))
-        invoices = Move.search(domain, order='invoice_date desc, id desc')
+        limit, offset = self._pagination_params()
+        invoices = Move.search(domain, order='invoice_date desc, id desc', limit=limit, offset=offset)
         return self._json_response(data=[self._serialize_invoice(inv) for inv in invoices])
 
     # ------------------------------------------------------------------
@@ -1144,7 +1211,8 @@ class RepresentativesAPIController(http.Controller):
                 domain.append(('rep_employee_id', '=', target_emp.id))
             else:
                 domain.append(('rep_employee_id', 'in', scope_emp_ids))
-            payments = Payment.search(domain, order='date desc, id desc')
+            limit, offset = self._pagination_params()
+            payments = Payment.search(domain, order='date desc, id desc', limit=limit, offset=offset)
             return self._json_response(data=[self._serialize_payment(p) for p in payments])
 
         payload = self._parse_json()
@@ -1248,7 +1316,8 @@ class RepresentativesAPIController(http.Controller):
                 domain.append(('rep_employee_id', '=', target_emp.id))
             else:
                 domain.append(('rep_employee_id', 'in', scope_emp_ids))
-            notes = Move.search(domain, order='id desc')
+            limit, offset = self._pagination_params()
+            notes = Move.search(domain, order='id desc', limit=limit, offset=offset)
             return self._json_response(data=[self._serialize_invoice(n) for n in notes])
 
         payload = self._parse_json()
@@ -1342,7 +1411,8 @@ class RepresentativesAPIController(http.Controller):
                     return err
                 return_type = wh.ensure_customer_return_picking_type()
                 domain = [('picking_type_id', '=', return_type.id)]
-            pickings = Picking.search(domain, order='id desc')
+            limit, offset = self._pagination_params()
+            pickings = Picking.search(domain, order='id desc', limit=limit, offset=offset)
             return self._json_response(data=[self._serialize_picking(p) for p in pickings])
 
         wh, err = self._require_rep_warehouse(auth_emp)
@@ -1413,6 +1483,114 @@ class RepresentativesAPIController(http.Controller):
             return self._json_response(error=str(exc), status=422)
         except Exception as exc:
             _logger.exception('Unexpected error creating return picking')
+            return self._json_response(error=f'{type(exc).__name__}: {exc}', status=500)
+
+        return self._json_response(data=self._serialize_picking(picking), status=201)
+
+    @http.route(['/api/rep/gifts/picking'], type='http', auth='public', methods=['GET', 'POST'], csrf=False, cors='*')
+    def rep_gift_picking(self, **kwargs):
+        auth_emp = self._authenticate()
+        if not auth_emp:
+            return self._json_response(error='Unauthorized', status=401)
+
+        Picking = self._mobile_model('stock.picking')
+        scope_emp_ids = self._scope_employee_ids(auth_emp)
+
+        if request.httprequest.method == 'GET':
+            if request.params.get('employee_id') or request.params.get('user_id'):
+                target_emp, err = self._resolve_target_employee(auth_emp)
+                if err:
+                    return err
+                wh, err = self._require_rep_warehouse(target_emp)
+                if err:
+                    return err
+                gift_type = wh.ensure_gift_picking_type()
+                domain = [('picking_type_id', '=', gift_type.id)]
+            elif auth_emp.is_app_supervisor:
+                warehouses = self._scope_warehouses(auth_emp)
+                gift_types = warehouses.ensure_gift_picking_type()
+                if gift_types:
+                    domain = ['|', ('picking_type_id', 'in', gift_types.ids), ('rep_employee_id', 'in', scope_emp_ids)]
+                else:
+                    domain = [('picking_type_code', '=', 'outgoing'), ('rep_employee_id', 'in', scope_emp_ids)]
+            else:
+                wh, err = self._require_rep_warehouse(auth_emp)
+                if err:
+                    return err
+                gift_type = wh.ensure_gift_picking_type()
+                domain = [('picking_type_id', '=', gift_type.id)]
+            limit, offset = self._pagination_params()
+            pickings = Picking.search(domain, order='id desc', limit=limit, offset=offset)
+            return self._json_response(data=[self._serialize_picking(p) for p in pickings])
+
+        wh, err = self._require_rep_warehouse(auth_emp)
+        if err:
+            return err
+        gift_type = wh.ensure_gift_picking_type()
+
+        payload = self._parse_json()
+        if not payload:
+            return self._json_response(error='Invalid JSON payload', status=400)
+        partner_id = payload.get('partner_id') or payload.get('customer_id')
+        lines_payload = payload.get('lines') or payload.get('products') or []
+        if not partner_id or not lines_payload:
+            return self._json_response(error='Missing partner_id or lines', status=400)
+        partner = request.env['res.partner'].sudo().browse(int(partner_id)).exists()
+        if not partner:
+            return self._json_response(error='Customer not found', status=404)
+
+        try:
+            with request.env.cr.savepoint():
+                picking = Picking.with_company(wh.company_id).sudo().create({
+                    'picking_type_id': gift_type.id,
+                    'partner_id': partner.id,
+                    'user_id': self._shared_app_user().id or False,
+                    'rep_employee_id': auth_emp.id,
+                    'location_id': gift_type.default_location_src_id.id,
+                    'location_dest_id': gift_type.default_location_dest_id.id,
+                    'origin': payload.get('origin') or f'صرف هدايا عملاء ({auth_emp.name})',
+                    'note': payload.get('note') or False,
+                    'company_id': wh.company_id.id,
+                })
+                for item in lines_payload:
+                    prod_id = item.get('product_id')
+                    qty = float(item.get('quantity') or item.get('qty') or 0.0)
+                    if not prod_id or qty <= 0:
+                        return self._json_response(error='Each line requires product_id and quantity > 0', status=400)
+                    product = request.env['product.product'].sudo().browse(int(prod_id)).exists()
+                    if not product:
+                        return self._json_response(error=f'Product {prod_id} not found', status=404)
+                    move = self._mobile_model('stock.move').create({
+                        'picking_id': picking.id,
+                        'product_id': product.id,
+                        'product_uom_qty': qty,
+                        'uom_id': product.uom_id.id,
+                        'location_id': gift_type.default_location_src_id.id,
+                        'location_dest_id': gift_type.default_location_dest_id.id,
+                        'company_id': wh.company_id.id,
+                    })
+                    if item.get('lot_id') or item.get('lot_name'):
+                        ml_vals = {
+                            'picking_id': picking.id,
+                            'move_id': move.id,
+                            'product_id': product.id,
+                            'uom_id': product.uom_id.id,
+                            'location_id': gift_type.default_location_src_id.id,
+                            'location_dest_id': gift_type.default_location_dest_id.id,
+                            'quantity': qty,
+                            'picked': False,
+                        }
+                        if item.get('lot_id'):
+                            ml_vals['lot_id'] = int(item['lot_id'])
+                        elif item.get('lot_name'):
+                            ml_vals['lot_name'] = item['lot_name']
+                        self._mobile_model('stock.move.line').create(ml_vals)
+                picking.action_confirm()
+                picking.action_assign()
+        except (ValidationError, UserError) as exc:
+            return self._json_response(error=str(exc), status=422)
+        except Exception as exc:
+            _logger.exception('Unexpected error creating gift picking')
             return self._json_response(error=f'{type(exc).__name__}: {exc}', status=500)
 
         return self._json_response(data=self._serialize_picking(picking), status=201)

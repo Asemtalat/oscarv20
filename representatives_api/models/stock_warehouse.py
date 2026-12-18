@@ -19,6 +19,12 @@ class StockWarehouse(models.Model):
         domain="[('warehouse_id', '=', id), ('code', '=', 'incoming')]",
         help='Incoming operation type moving stock from Customers back into this warehouse.',
     )
+    gift_picking_type_id = fields.Many2one(
+        'stock.picking.type',
+        string='Customer Gifts Operation Type',
+        domain="[('warehouse_id', '=', id), ('code', '=', 'outgoing')]",
+        help='Outgoing operation type for Customer Gift Disbursement (صرف هدايا عملاء).',
+    )
 
     def _auto_init(self):
         cr = self.env.cr
@@ -80,6 +86,46 @@ class StockWarehouse(models.Model):
             })
             wh.return_picking_type_id = ptype.id
         return self.mapped('return_picking_type_id')
+
+    def ensure_gift_picking_type(self):
+        PickingType = self.env['stock.picking.type'].sudo()
+        Sequence = self.env['ir.sequence'].sudo()
+        customer_loc = self.env.ref('stock.stock_location_customers')
+        for wh in self:
+            if wh.gift_picking_type_id:
+                continue
+            existing = PickingType.search([
+                ('warehouse_id', '=', wh.id),
+                ('code', '=', 'outgoing'),
+                '|',
+                ('name', 'ilike', 'هدايا'),
+                ('name', 'ilike', 'gift'),
+            ], limit=1)
+            if existing:
+                wh.gift_picking_type_id = existing.id
+                continue
+            seq_code = f'stock.gift.{wh.code.lower()}'
+            seq = Sequence.create({
+                'name': f'{wh.name} Customer Gifts',
+                'code': seq_code,
+                'prefix': f'{wh.code}/GIFT/',
+                'padding': 5,
+                'company_id': wh.company_id.id,
+            })
+            ptype = PickingType.create({
+                'name': 'صرف هدايا عملاء',
+                'code': 'outgoing',
+                'sequence_code': 'GIFT',
+                'sequence_id': seq.id,
+                'warehouse_id': wh.id,
+                'company_id': wh.company_id.id,
+                'default_location_src_id': wh.lot_stock_id.id,
+                'default_location_dest_id': customer_loc.id,
+                'use_create_lots': False,
+                'use_existing_lots': True,
+            })
+            wh.gift_picking_type_id = ptype.id
+        return self.mapped('gift_picking_type_id')
 
     @api.model_create_multi
     def create(self, vals_list):

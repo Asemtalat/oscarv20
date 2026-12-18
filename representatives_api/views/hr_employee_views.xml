@@ -59,6 +59,20 @@
                             <field name="area_name" placeholder="e.g. Cairo East"/>
                         </group>
                     </group>
+                    <group string="Mobile App Modules Visibility">
+                        <group>
+                            <field name="app_show_products"/>
+                            <field name="app_show_customers"/>
+                            <field name="app_show_orders"/>
+                            <field name="app_show_deliveries"/>
+                        </group>
+                        <group>
+                            <field name="app_show_invoices"/>
+                            <field name="app_show_payments"/>
+                            <field name="app_show_returns"/>
+                            <field name="app_show_gifts"/>
+                        </group>
+                    </group>
                     <group string="Assigned Representatives" invisible="not is_app_supervisor">
                         <field name="app_subordinate_ids" nolabel="1" readonly="1">
                             <list>
