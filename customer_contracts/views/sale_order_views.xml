@@ -66,7 +66,7 @@
                 <field name="contract_id"/>
                 <field name="customer_branch_id"/>
             </xpath>
-            <xpath expr="//filter[@name='customer']" position="after">
+            <xpath expr="//group" position="inside">
                 <filter name="group_by_contract_id" string="عقد العميل" context="{'group_by': 'contract_id'}"/>
                 <filter name="group_by_customer_branch_id" string="الفرع / المنفذ" context="{'group_by': 'customer_branch_id'}"/>
             </xpath>
