@@ -930,6 +930,58 @@ class RepresentativesAPIController(http.Controller):
         })
         return self._json_response(data=self._serialize_customer(partner))
 
+    @http.route(['/api/rep/customers/nearby'],
+                type='http', auth='public', methods=['GET'], csrf=False, cors='*')
+    def rep_customers_nearby(self, **kwargs):
+        auth_emp = self._authenticate()
+        if not auth_emp:
+            return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_customers', 'Customers')
+        if perm_err:
+            return perm_err
+        try:
+            lat = float(request.params.get('latitude'))
+            lng = float(request.params.get('longitude'))
+        except (TypeError, ValueError):
+            return self._json_response(error='Missing or invalid latitude/longitude', status=400)
+
+        radius_km = None
+        if request.params.get('radius_km'):
+            try:
+                radius_km = float(request.params['radius_km'])
+            except (TypeError, ValueError):
+                radius_km = None
+
+        from ..models.rep_route import _haversine_meters
+
+        Partner = self._mobile_model('res.partner')
+        customer_tag = self._get_customer_tag()
+        domain = [
+            '&',
+            '|', ('customer_rank', '>', 0), ('category_id', 'in', [customer_tag.id]),
+            '|', ('rep_latitude', '!=', 0.0), ('rep_longitude', '!=', 0.0),
+        ]
+        if request.params.get('employee_id') or request.params.get('user_id'):
+            target_emp, err = self._resolve_target_employee(auth_emp)
+            if err:
+                return err
+            domain = ['&', ('rep_employee_id', '=', target_emp.id)] + domain
+
+        partners = Partner.search(domain)
+        nearby = []
+        for p in partners:
+            dist_m = _haversine_meters(lat, lng, p.rep_latitude, p.rep_longitude)
+            if radius_km is not None and (dist_m / 1000.0) > radius_km:
+                continue
+            item = self._serialize_customer(p)
+            item['distance_meters'] = round(dist_m, 1)
+            item['distance_km'] = round(dist_m / 1000.0, 2)
+            nearby.append(item)
+
+        nearby.sort(key=lambda x: x['distance_meters'])
+        limit, offset = self._pagination_params(default_limit=100, max_limit=500)
+        return self._json_response(data=nearby[offset:offset + limit])
+
     # ------------------------------------------------------------------
     # 4. Sale Orders (Pricelist-Enforced, Direct Confirm, Readonly Rep Stamp)
     # ------------------------------------------------------------------
