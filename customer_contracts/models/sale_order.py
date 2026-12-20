@@ -99,6 +99,8 @@ class SaleOrder(models.Model):
         vals = super()._prepare_invoice()
         if self.contract_id:
             vals['contract_id'] = self.contract_id.id
+        if self.customer_branch_id:
+            vals['customer_branch_id'] = self.customer_branch_id.id
         return vals
 
 

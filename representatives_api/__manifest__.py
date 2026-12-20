@@ -19,10 +19,12 @@
         'raval_contact_type_and_limit',
     ],
     'data': [
+        'security/ir.model.access.csv',
         'data/rep_employee_group_data.xml',
         'views/hr_employee_views.xml',
         'views/stock_warehouse_views.xml',
         'views/rep_tracking_views.xml',
+        'views/rep_route_views.xml',
         'views/salesperson_domain_views.xml',
         'views/res_config_settings_views.xml',
         'views/representative_users_views.xml',

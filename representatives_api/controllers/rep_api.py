@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import base64
 import json
 import logging
 import random
@@ -152,6 +153,82 @@ class RepresentativesAPIController(http.Controller):
         return 'none'
 
     @staticmethod
+    def _require_permission(auth_emp, perm_field, label):
+        if not bool(getattr(auth_emp.sudo(), perm_field, True)):
+            return RepresentativesAPIController._json_response(
+                error=f'Permission denied: {label} is disabled for this employee.',
+                status=403,
+            )
+        return None
+
+    def _serialize_attachments(self, model_name, res_id):
+        atts = request.env['ir.attachment'].sudo().search([
+            ('res_model', '=', model_name),
+            ('res_id', '=', res_id),
+        ], order='id desc')
+        return [
+            {
+                'id': att.id,
+                'name': att.name,
+                'mimetype': att.mimetype or 'application/octet-stream',
+                'file_size': att.file_size or 0,
+                'url': f'/web/content/{att.id}?download=true',
+            }
+            for att in atts
+        ]
+
+    def _create_attachments_from_request(self, model_name, res_id, payload=None):
+        """Attach files from JSON base64 (`attachment` / `attachments`) or multipart files."""
+        Attachment = request.env['ir.attachment'].sudo()
+        created = []
+
+        files = getattr(request.httprequest, 'files', None)
+        if files:
+            for key in files:
+                for f in files.getlist(key):
+                    raw = f.read()
+                    if not raw:
+                        continue
+                    att = Attachment.create({
+                        'name': f.filename or 'attachment',
+                        'datas': base64.b64encode(raw).decode('ascii'),
+                        'mimetype': getattr(f, 'mimetype', False) or 'application/octet-stream',
+                        'res_model': model_name,
+                        'res_id': res_id,
+                    })
+                    created.append(att)
+
+        if isinstance(payload, dict):
+            items = []
+            if isinstance(payload.get('attachments'), list):
+                items.extend(payload['attachments'])
+            if isinstance(payload.get('attachment'), dict):
+                items.append(payload['attachment'])
+            elif isinstance(payload.get('attachment_base64'), str) and payload.get('attachment_base64'):
+                items.append({
+                    'name': payload.get('attachment_name') or 'attachment.jpg',
+                    'datas': payload.get('attachment_base64'),
+                    'mimetype': payload.get('attachment_mimetype') or 'image/jpeg',
+                })
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                raw_b64 = (item.get('datas') or item.get('data') or item.get('base64') or '').strip()
+                if not raw_b64:
+                    continue
+                if ',' in raw_b64 and raw_b64.startswith('data:'):
+                    raw_b64 = raw_b64.split(',', 1)[1]
+                att = Attachment.create({
+                    'name': item.get('name') or item.get('filename') or 'attachment',
+                    'datas': raw_b64,
+                    'mimetype': item.get('mimetype') or 'application/octet-stream',
+                    'res_model': model_name,
+                    'res_id': res_id,
+                })
+                created.append(att)
+        return created
+
+    @staticmethod
     def _role_labels(emp):
         labels = []
         if emp.is_app_supervisor:
@@ -302,6 +379,9 @@ class RepresentativesAPIController(http.Controller):
                 'payments': bool(emp.app_show_payments),
                 'returns': bool(emp.app_show_returns),
                 'gifts': bool(emp.app_show_gifts),
+                'routes': bool(getattr(emp, 'app_show_routes', True)),
+                'loans': bool(getattr(emp, 'app_show_loans', True)),
+                'leaves': bool(getattr(emp, 'app_show_leaves', True)),
             },
         }
         if include_subordinates and emp.is_app_supervisor:
@@ -331,6 +411,19 @@ class RepresentativesAPIController(http.Controller):
 
     def _serialize_customer(self, partner):
         pricelist = partner.property_product_pricelist
+        contract_discount_pct = 0.0
+        if 'customer.contract' in request.env:
+            Contract = request.env['customer.contract'].sudo()
+            company = partner.company_id or request.env.company
+            today = fields.Date.context_today(Contract)
+            contract = Contract._find_active_contract(
+                partner=partner,
+                company=company,
+                target_date=today,
+            )
+            if contract and contract.state == 'running':
+                active_lines = contract._get_active_invoice_discount_lines(today)
+                contract_discount_pct = min(sum(active_lines.mapped('rate')), 100.0)
         return {
             'id': partner.id,
             'name': partner.name,
@@ -360,6 +453,14 @@ class RepresentativesAPIController(http.Controller):
             'rep_employee_name': partner.rep_employee_id.name if partner.rep_employee_id else None,
             'salesperson_employee_id': partner.salesperson_emp_id.id if getattr(partner, 'salesperson_emp_id', False) else (partner.rep_employee_id.id if partner.rep_employee_id else None),
             'salesperson_user_id': partner.user_id.id if partner.user_id else None,
+            'contract_discount_pct': round(contract_discount_pct, 2),
+            'latitude': float(getattr(partner, 'rep_latitude', 0.0) or 0.0),
+            'longitude': float(getattr(partner, 'rep_longitude', 0.0) or 0.0),
+            'location_updated_at': (
+                partner.rep_location_updated_at.isoformat()
+                if getattr(partner, 'rep_location_updated_at', False) else None
+            ),
+            'google_maps_url': getattr(partner, 'rep_google_maps_url', False) or None,
         }
 
     def _serialize_picking(self, picking):
@@ -535,6 +636,7 @@ class RepresentativesAPIController(http.Controller):
             'due_date': due_date_val.isoformat() if hasattr(due_date_val, 'isoformat') else (str(due_date_val) if due_date_val else None),
             'check_number_info': getattr(p, 'check_number_info', '') or '',
             'bank_name': getattr(p, 'bank_name', '') or '',
+            'attachments': self._serialize_attachments('account.payment', p.id),
         }
 
     def _order_in_scope(self, order, scope_emp_ids):
@@ -611,6 +713,9 @@ class RepresentativesAPIController(http.Controller):
         auth_emp = self._authenticate()
         if not auth_emp:
             return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_products', 'Products')
+        if perm_err:
+            return perm_err
 
         target_emp, err = self._resolve_target_employee(auth_emp)
         if err:
@@ -703,6 +808,9 @@ class RepresentativesAPIController(http.Controller):
         auth_emp = self._authenticate()
         if not auth_emp:
             return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_customers', 'Customers')
+        if perm_err:
+            return perm_err
 
         Partner = self._mobile_model('res.partner')
         customer_tag = self._get_customer_tag()
@@ -749,6 +857,11 @@ class RepresentativesAPIController(http.Controller):
             }
             if payload.get('pricelist_id'):
                 vals['property_product_pricelist'] = int(payload['pricelist_id'])
+            if payload.get('latitude') is not None and payload.get('longitude') is not None:
+                vals['rep_latitude'] = float(payload['latitude'])
+                vals['rep_longitude'] = float(payload['longitude'])
+                vals['rep_location_updated_at'] = fields.Datetime.now()
+                vals['rep_location_updated_by'] = auth_emp.id
             try:
                 partner = Partner.create(vals)
             except (ValidationError, UserError) as exc:
@@ -775,6 +888,11 @@ class RepresentativesAPIController(http.Controller):
             vals['category_id'] = [Command.link(customer_tag.id)]
         if not partner.rep_employee_id:
             vals['rep_employee_id'] = auth_emp.id
+        if payload.get('latitude') is not None and payload.get('longitude') is not None:
+            vals['rep_latitude'] = float(payload['latitude'])
+            vals['rep_longitude'] = float(payload['longitude'])
+            vals['rep_location_updated_at'] = fields.Datetime.now()
+            vals['rep_location_updated_by'] = auth_emp.id
         if vals:
             try:
                 partner.write(vals)
@@ -783,6 +901,33 @@ class RepresentativesAPIController(http.Controller):
             except Exception as exc:
                 _logger.exception('Unexpected error updating customer %s', partner_id)
                 return self._json_response(error=f'{type(exc).__name__}: {exc}', status=500)
+        return self._json_response(data=self._serialize_customer(partner))
+
+    @http.route(['/api/rep/customers/<int:partner_id>/location'],
+                type='http', auth='public', methods=['POST', 'PUT'], csrf=False, cors='*')
+    def rep_customer_location(self, partner_id, **kwargs):
+        auth_emp = self._authenticate()
+        if not auth_emp:
+            return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_customers', 'Customers')
+        if perm_err:
+            return perm_err
+        payload = self._parse_json()
+        if not payload:
+            return self._json_response(error='Invalid JSON payload', status=400)
+        lat = payload.get('latitude')
+        lng = payload.get('longitude')
+        if lat is None or lng is None:
+            return self._json_response(error='Missing latitude or longitude', status=400)
+        partner = self._mobile_model('res.partner').browse(partner_id).exists()
+        if not partner:
+            return self._json_response(error='Customer not found', status=404)
+        partner.sudo().write({
+            'rep_latitude': float(lat),
+            'rep_longitude': float(lng),
+            'rep_location_updated_at': fields.Datetime.now(),
+            'rep_location_updated_by': auth_emp.id,
+        })
         return self._json_response(data=self._serialize_customer(partner))
 
     # ------------------------------------------------------------------
@@ -794,6 +939,9 @@ class RepresentativesAPIController(http.Controller):
         auth_emp = self._authenticate()
         if not auth_emp:
             return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_orders', 'Sales Orders')
+        if perm_err:
+            return perm_err
 
         SaleOrder = self._mobile_model('sale.order')
         scope_emp_ids = self._scope_employee_ids(auth_emp)
@@ -876,13 +1024,9 @@ class RepresentativesAPIController(http.Controller):
             product = request.env['product.product'].sudo().browse(int(prod_id)).exists()
             if not product:
                 return self._json_response(error=f'Product {prod_id} not found', status=404)
-            discount = float(item.get('discount') or 0.0)
-            if discount < 0 or discount > 100:
-                return self._json_response(error='Line discount must be between 0 and 100', status=400)
             order_lines.append(Command.create({
                 'product_id': product.id,
                 'product_uom_qty': qty,
-                'discount': discount,
                 uom_field: product.uom_id.id,
             }))
 
@@ -916,11 +1060,16 @@ class RepresentativesAPIController(http.Controller):
         if work_contact and 'sales_person_id' in SaleOrder._fields and (not work_contact.company_id or work_contact.company_id == wh.company_id):
             order_vals['sales_person_id'] = work_contact.id
 
+        route_check = request.env['rep.route.plan'].sudo().check_partner_in_route(target_emp, partner)
+        order_vals['is_out_of_route'] = not route_check['in_route']
+
         try:
             def _create_order():
                 created = SaleOrder.with_company(wh.company_id).sudo().create(order_vals)
                 if payload.get('confirm', True):
                     created.action_confirm()
+                    if created.picking_ids and order_vals['is_out_of_route']:
+                        created.picking_ids.sudo().write({'is_out_of_route': True})
                 return created
 
             order = self._run_with_concurrency_retry(_create_order)
@@ -930,18 +1079,26 @@ class RepresentativesAPIController(http.Controller):
             _logger.exception('Unexpected error creating/confirming sale order on DB %s', request.db)
             return self._json_response(error=f'{type(exc).__name__}: {exc}', status=500)
 
-        return self._json_response(data=self._serialize_order(order), status=201)
+        order_data = self._serialize_order(order)
+        order_data['is_out_of_route'] = bool(order.is_out_of_route)
+        order_data['route_warning'] = route_check['warning']
+        return self._json_response(data=order_data, status=201)
 
     @http.route(['/api/rep/orders/<int:order_id>/confirm'], type='http', auth='public', methods=['POST'], csrf=False, cors='*')
     def rep_order_confirm(self, order_id, **kwargs):
         auth_emp = self._authenticate()
         if not auth_emp:
             return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_orders', 'Sales Orders')
+        if perm_err:
+            return perm_err
         order = self._mobile_model('sale.order').browse(order_id).exists()
         if not order:
             return self._json_response(error='Sale order not found', status=404)
         if not self._order_in_scope(order, self._scope_employee_ids(auth_emp)):
             return self._json_response(error='Forbidden', status=403)
+        if order.invoice_ids or order.invoice_status == 'invoiced':
+            return self._json_response(error='تم إنشاء فاتورة لهذا الأمر بالفعل', status=422)
         try:
             with request.env.cr.savepoint():
                 if not order.rep_employee_id:
@@ -963,6 +1120,9 @@ class RepresentativesAPIController(http.Controller):
         auth_emp = self._authenticate()
         if not auth_emp:
             return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_deliveries', 'Deliveries')
+        if perm_err:
+            return perm_err
 
         Picking = self._mobile_model('stock.picking')
         scope_wh_ids = self._scope_warehouses(auth_emp).ids
@@ -1012,6 +1172,9 @@ class RepresentativesAPIController(http.Controller):
         auth_emp = self._authenticate()
         if not auth_emp:
             return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_deliveries', 'Deliveries')
+        if perm_err:
+            return perm_err
         scope_wh_ids = self._scope_warehouses(auth_emp).ids
         if not auth_emp.is_app_supervisor:
             wh, err = self._require_rep_warehouse(auth_emp)
@@ -1106,11 +1269,33 @@ class RepresentativesAPIController(http.Controller):
         for bo in backorders:
             if not bo.rep_employee_id:
                 bo.sudo().write({'rep_employee_id': auth_emp.id})
+
+        visit_log = None
+        if picking.partner_id:
+            rep_lat = payload.get('latitude')
+            rep_lng = payload.get('longitude')
+            route_check = request.env['rep.route.plan'].sudo().check_partner_in_route(auth_emp, picking.partner_id)
+            visit_log = request.env['rep.visit.log'].sudo().create({
+                'employee_id': auth_emp.id,
+                'partner_id': picking.partner_id.id,
+                'picking_id': picking.id,
+                'sale_id': picking.sale_id.id if picking.sale_id else False,
+                'rep_latitude': float(rep_lat) if rep_lat is not None else 0.0,
+                'rep_longitude': float(rep_lng) if rep_lng is not None else 0.0,
+                'customer_latitude': float(getattr(picking.partner_id, 'rep_latitude', 0.0) or 0.0),
+                'customer_longitude': float(getattr(picking.partner_id, 'rep_longitude', 0.0) or 0.0),
+                'is_in_route': bool(route_check['in_route']),
+                'company_id': picking.company_id.id,
+            })
+
         return self._json_response(data={
             'requires_backorder': False,
             'delivery': self._serialize_picking(picking),
             'backorder_ids': backorders.ids,
             'sale_delivery_status': picking.sale_id.delivery_status if picking.sale_id else None,
+            'visit_id': visit_log.id if visit_log else None,
+            'location_status': visit_log.location_status if visit_log else None,
+            'distance_meters': visit_log.distance_meters if visit_log else None,
         })
 
     # ------------------------------------------------------------------
@@ -1122,11 +1307,16 @@ class RepresentativesAPIController(http.Controller):
         auth_emp = self._authenticate()
         if not auth_emp:
             return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_invoices', 'Invoices')
+        if perm_err:
+            return perm_err
         order = self._mobile_model('sale.order').browse(order_id).exists()
         if not order:
             return self._json_response(error='Sale order not found', status=404)
         if not self._order_in_scope(order, self._scope_employee_ids(auth_emp)):
             return self._json_response(error='Forbidden', status=403)
+        if order.invoice_ids or order.invoice_status == 'invoiced':
+            return self._json_response(error='تم إنشاء فاتورة لهذا الأمر بالفعل', status=422)
 
         payload = self._parse_json() or {}
         try:
@@ -1157,6 +1347,9 @@ class RepresentativesAPIController(http.Controller):
         auth_emp = self._authenticate()
         if not auth_emp:
             return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_invoices', 'Invoices')
+        if perm_err:
+            return perm_err
 
         Move = self._mobile_model('account.move')
         scope_emp_ids = self._scope_employee_ids(auth_emp)
@@ -1188,6 +1381,9 @@ class RepresentativesAPIController(http.Controller):
         auth_emp = self._authenticate()
         if not auth_emp:
             return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_payments', 'Payments')
+        if perm_err:
+            return perm_err
         journal = auth_emp.sudo().app_journal_id
         if not journal:
             return self._json_response(error='No payment journal assigned to this employee.', status=400)
@@ -1198,6 +1394,9 @@ class RepresentativesAPIController(http.Controller):
         auth_emp = self._authenticate()
         if not auth_emp:
             return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_payments', 'Payments')
+        if perm_err:
+            return perm_err
 
         Payment = self._mobile_model('account.payment')
         scope_emp_ids = self._scope_employee_ids(auth_emp)
@@ -1266,6 +1465,7 @@ class RepresentativesAPIController(http.Controller):
             with request.env.cr.savepoint():
                 payment = Payment.with_company(journal.company_id).sudo().create(payment_vals)
                 payment.action_post()
+                self._create_attachments_from_request('account.payment', payment.id, payload=payload)
                 if payload.get('invoice_id'):
                     inv = self._mobile_model('account.move').browse(int(payload['invoice_id'])).exists()
                     if not inv:
@@ -1294,6 +1494,30 @@ class RepresentativesAPIController(http.Controller):
             'rep_employee_name': payment.rep_employee_id.name if payment.rep_employee_id else None,
             'amount': payment.amount,
             'is_cheque': payment.is_cheque,
+            'attachments': self._serialize_attachments('account.payment', payment.id),
+        }, status=201)
+
+    @http.route(['/api/rep/payments/<int:payment_id>/attachments'],
+                type='http', auth='public', methods=['POST'], csrf=False, cors='*')
+    def rep_payment_attachments(self, payment_id, **kwargs):
+        auth_emp = self._authenticate()
+        if not auth_emp:
+            return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_payments', 'Payments')
+        if perm_err:
+            return perm_err
+        payment = self._mobile_model('account.payment').browse(payment_id).exists()
+        if not payment:
+            return self._json_response(error='Payment not found', status=404)
+        if payment.rep_employee_id.id not in self._scope_employee_ids(auth_emp):
+            return self._json_response(error='Forbidden', status=403)
+        payload = self._parse_json() or {}
+        created = self._create_attachments_from_request('account.payment', payment.id, payload=payload)
+        if not created:
+            return self._json_response(error='No valid attachment provided', status=400)
+        return self._json_response(data={
+            'payment_id': payment.id,
+            'attachments': self._serialize_attachments('account.payment', payment.id),
         }, status=201)
 
     # ------------------------------------------------------------------
@@ -1487,6 +1711,407 @@ class RepresentativesAPIController(http.Controller):
 
         return self._json_response(data=self._serialize_picking(picking), status=201)
 
+    # ------------------------------------------------------------------
+    # 10. Route Plans & Visit Tracking (خطوط السير وسجل الزيارات)
+    # ------------------------------------------------------------------
+    @http.route(['/api/rep/routes'], type='http', auth='public', methods=['GET'], csrf=False, cors='*')
+    def rep_routes(self, **kwargs):
+        auth_emp = self._authenticate()
+        if not auth_emp:
+            return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_routes', 'Routes & Visits')
+        if perm_err:
+            return perm_err
+
+        target_emp, err = self._resolve_target_employee(auth_emp)
+        if err:
+            return err
+
+        date_str = (request.params.get('date') or '').strip()
+        target_date = fields.Date.from_string(date_str) if date_str else fields.Date.context_today(auth_emp)
+
+        RoutePlan = request.env['rep.route.plan'].sudo()
+        routes = RoutePlan._matching_routes_for_employee(target_emp, target_date=target_date)
+
+        visited_partner_ids = set(
+            request.env['rep.visit.log'].sudo().search([
+                ('employee_id', '=', target_emp.id),
+                ('visit_date', '=', target_date),
+            ]).mapped('partner_id').ids
+        )
+
+        result = []
+        for route in routes:
+            stops = []
+            for line in route.line_ids:
+                p = line.partner_id
+                stops.append({
+                    'line_id': line.id,
+                    'sequence': line.sequence,
+                    'partner_id': p.id,
+                    'partner_name': p.display_name,
+                    'phone': p.phone or '',
+                    'street': p.street or '',
+                    'city': p.city or '',
+                    'latitude': float(getattr(p, 'rep_latitude', 0.0) or 0.0),
+                    'longitude': float(getattr(p, 'rep_longitude', 0.0) or 0.0),
+                    'visited_today': p.id in visited_partner_ids,
+                    'notes': line.notes or '',
+                })
+            result.append({
+                'id': route.id,
+                'name': route.name,
+                'assignment_type': route.assignment_type,
+                'employee_id': route.employee_id.id if route.employee_id else None,
+                'team_id': route.team_id.id if route.team_id else None,
+                'team_name': route.team_id.name if route.team_id else None,
+                'schedule_type': route.schedule_type,
+                'day_of_week': route.day_of_week,
+                'route_date': route.route_date.isoformat() if route.route_date else None,
+                'stops': stops,
+            })
+
+        return self._json_response(data={
+            'date': target_date.isoformat(),
+            'employee_id': target_emp.id,
+            'employee_name': target_emp.name,
+            'routes': result,
+        })
+
+    @http.route(['/api/rep/routes/check'], type='http', auth='public', methods=['GET'], csrf=False, cors='*')
+    def rep_routes_check(self, **kwargs):
+        auth_emp = self._authenticate()
+        if not auth_emp:
+            return self._json_response(error='Unauthorized', status=401)
+        partner_id = request.params.get('partner_id') or request.params.get('customer_id')
+        if not partner_id:
+            return self._json_response(error='Missing partner_id', status=400)
+        partner = request.env['res.partner'].sudo().browse(int(partner_id)).exists()
+        if not partner:
+            return self._json_response(error='Customer not found', status=404)
+        target_emp, err = self._resolve_target_employee(auth_emp)
+        if err:
+            return err
+        date_str = (request.params.get('date') or '').strip()
+        target_date = fields.Date.from_string(date_str) if date_str else fields.Date.context_today(auth_emp)
+        check = request.env['rep.route.plan'].sudo().check_partner_in_route(
+            target_emp, partner, target_date=target_date,
+        )
+        return self._json_response(data={
+            'partner_id': partner.id,
+            'partner_name': partner.display_name,
+            'date': target_date.isoformat(),
+            'in_route': bool(check['in_route']),
+            'has_route_today': bool(check['has_route_today']),
+            'warning': check['warning'],
+        })
+
+    @http.route(['/api/rep/visits'], type='http', auth='public', methods=['GET', 'POST'], csrf=False, cors='*')
+    def rep_visits(self, **kwargs):
+        auth_emp = self._authenticate()
+        if not auth_emp:
+            return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_routes', 'Routes & Visits')
+        if perm_err:
+            return perm_err
+
+        Visit = request.env['rep.visit.log'].sudo()
+        scope_emp_ids = self._scope_employee_ids(auth_emp)
+
+        if request.httprequest.method == 'GET':
+            domain = [('employee_id', 'in', scope_emp_ids)]
+            if request.params.get('employee_id'):
+                target_emp, err = self._resolve_target_employee(auth_emp)
+                if err:
+                    return err
+                domain = [('employee_id', '=', target_emp.id)]
+            if request.params.get('date'):
+                domain.append(('visit_date', '=', request.params['date']))
+            limit, offset = self._pagination_params()
+            visits = Visit.search(domain, order='visit_datetime desc, id desc', limit=limit, offset=offset)
+            return self._json_response(data=[
+                {
+                    'id': v.id,
+                    'name': v.name,
+                    'employee_id': v.employee_id.id,
+                    'employee_name': v.employee_id.name,
+                    'partner_id': v.partner_id.id,
+                    'partner_name': v.partner_id.display_name,
+                    'picking_id': v.picking_id.id if v.picking_id else None,
+                    'sale_id': v.sale_id.id if v.sale_id else None,
+                    'visit_datetime': v.visit_datetime.isoformat() if v.visit_datetime else None,
+                    'visit_date': v.visit_date.isoformat() if v.visit_date else None,
+                    'rep_latitude': v.rep_latitude,
+                    'rep_longitude': v.rep_longitude,
+                    'customer_latitude': v.customer_latitude,
+                    'customer_longitude': v.customer_longitude,
+                    'distance_meters': v.distance_meters,
+                    'location_status': v.location_status,
+                    'is_in_route': v.is_in_route,
+                    'notes': v.notes or '',
+                }
+                for v in visits
+            ])
+
+        payload = self._parse_json()
+        if not payload:
+            return self._json_response(error='Invalid JSON payload', status=400)
+        partner_id = payload.get('partner_id') or payload.get('customer_id')
+        if not partner_id:
+            return self._json_response(error='Missing partner_id', status=400)
+        partner = request.env['res.partner'].sudo().browse(int(partner_id)).exists()
+        if not partner:
+            return self._json_response(error='Customer not found', status=404)
+
+        rep_lat = payload.get('latitude')
+        rep_lng = payload.get('longitude')
+        route_check = request.env['rep.route.plan'].sudo().check_partner_in_route(auth_emp, partner)
+        visit = Visit.create({
+            'employee_id': auth_emp.id,
+            'partner_id': partner.id,
+            'picking_id': int(payload['picking_id']) if payload.get('picking_id') else False,
+            'sale_id': int(payload['sale_id']) if payload.get('sale_id') else False,
+            'rep_latitude': float(rep_lat) if rep_lat is not None else 0.0,
+            'rep_longitude': float(rep_lng) if rep_lng is not None else 0.0,
+            'customer_latitude': float(getattr(partner, 'rep_latitude', 0.0) or 0.0),
+            'customer_longitude': float(getattr(partner, 'rep_longitude', 0.0) or 0.0),
+            'is_in_route': bool(route_check['in_route']),
+            'notes': payload.get('notes') or '',
+            'company_id': auth_emp.company_id.id if auth_emp.company_id else request.env.company.id,
+        })
+        return self._json_response(data={
+            'id': visit.id,
+            'location_status': visit.location_status,
+            'distance_meters': visit.distance_meters,
+            'is_in_route': visit.is_in_route,
+            'route_warning': route_check['warning'],
+        }, status=201)
+
+    # ------------------------------------------------------------------
+    # 11. Loans & Advances (السلف - hr.loan)
+    # ------------------------------------------------------------------
+    def _serialize_loan(self, loan):
+        state_labels = dict(loan._fields['state'].selection)
+        return {
+            'id': loan.id,
+            'name': loan.name,
+            'employee_id': loan.employee_id.id,
+            'employee_name': loan.employee_id.name,
+            'department_name': loan.department_id.name if loan.department_id else '',
+            'date': loan.date.isoformat() if loan.date else None,
+            'payment_date': loan.payment_date.isoformat() if loan.payment_date else None,
+            'loan_amount': float(loan.loan_amount or 0.0),
+            'installment': int(loan.installment or 1),
+            'total_amount': float(loan.total_amount or 0.0),
+            'total_paid_amount': float(loan.total_paid_amount or 0.0),
+            'balance_amount': float(loan.balance_amount or 0.0),
+            'state': loan.state,
+            'state_label': state_labels.get(loan.state, loan.state),
+            'installment_lines': [
+                {
+                    'id': line.id,
+                    'date': line.date.isoformat() if line.date else None,
+                    'amount': float(line.amount or 0.0),
+                    'paid': bool(line.paid),
+                }
+                for line in loan.loan_line_ids
+            ],
+        }
+
+    @http.route(['/api/rep/loans'], type='http', auth='public', methods=['GET', 'POST'], csrf=False, cors='*')
+    def rep_loans(self, **kwargs):
+        auth_emp = self._authenticate()
+        if not auth_emp:
+            return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_loans', 'Loans & Advances')
+        if perm_err:
+            return perm_err
+        if 'hr.loan' not in request.env:
+            return self._json_response(error='Loan management module is not installed.', status=501)
+
+        Loan = self._mobile_model('hr.loan')
+        scope_emp_ids = self._scope_employee_ids(auth_emp)
+
+        if request.httprequest.method == 'GET':
+            domain = [('employee_id', 'in', scope_emp_ids)]
+            if request.params.get('employee_id'):
+                target_emp, err = self._resolve_target_employee(auth_emp)
+                if err:
+                    return err
+                domain = [('employee_id', '=', target_emp.id)]
+            limit, offset = self._pagination_params()
+            loans = Loan.search(domain, order='id desc', limit=limit, offset=offset)
+            return self._json_response(data=[self._serialize_loan(l) for l in loans])
+
+        payload = self._parse_json()
+        if not payload:
+            return self._json_response(error='Invalid JSON payload', status=400)
+
+        try:
+            loan_amount = float(payload.get('loan_amount') or 0.0)
+            installment = int(payload.get('installment') or 1)
+        except (TypeError, ValueError):
+            return self._json_response(error='Invalid loan_amount or installment', status=400)
+
+        if loan_amount <= 0 or installment <= 0:
+            return self._json_response(error='loan_amount and installment must be > 0', status=400)
+
+        company = auth_emp.company_id or request.env.company
+        loan_vals = {
+            'employee_id': auth_emp.id,
+            'loan_amount': loan_amount,
+            'installment': installment,
+            'payment_date': payload.get('payment_date') or fields.Date.context_today(auth_emp),
+            'company_id': company.id,
+            'currency_id': company.currency_id.id,
+        }
+
+        try:
+            with request.env.cr.savepoint():
+                loan = Loan.with_company(company).sudo().create(loan_vals)
+                loan.action_compute_installment()
+                loan.action_submit()
+        except (ValidationError, UserError) as exc:
+            return self._json_response(error=str(exc), status=422)
+        except Exception as exc:
+            _logger.exception('Unexpected error creating loan request')
+            return self._json_response(error=f'{type(exc).__name__}: {exc}', status=500)
+
+        return self._json_response(data=self._serialize_loan(loan), status=201)
+
+    # ------------------------------------------------------------------
+    # 12. Time Off / Leaves & Missions (اجازات ومأموريات - hr.leave)
+    # ------------------------------------------------------------------
+    def _serialize_leave(self, leave):
+        state_labels = dict(leave._fields['state'].selection)
+        return {
+            'id': leave.id,
+            'employee_id': leave.employee_id.id,
+            'employee_name': leave.employee_id.name,
+            'holiday_status_id': leave.holiday_status_id.id,
+            'holiday_status_name': leave.holiday_status_id.name,
+            'request_date_from': leave.request_date_from.isoformat() if leave.request_date_from else None,
+            'request_date_to': leave.request_date_to.isoformat() if leave.request_date_to else None,
+            'number_of_days': float(leave.number_of_days or 0.0),
+            'request_unit_half': bool(leave.request_unit_half),
+            'request_date_from_period': leave.request_date_from_period or None,
+            'description': leave.name or '',
+            'state': leave.state,
+            'state_label': state_labels.get(leave.state, leave.state),
+            'attachments': self._serialize_attachments('hr.leave', leave.id),
+        }
+
+    @http.route(['/api/rep/leave-types'], type='http', auth='public', methods=['GET'], csrf=False, cors='*')
+    def rep_leave_types(self, **kwargs):
+        auth_emp = self._authenticate()
+        if not auth_emp:
+            return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_leaves', 'Leaves & Missions')
+        if perm_err:
+            return perm_err
+        if 'hr.leave.type' not in request.env:
+            return self._json_response(error='Time Off module is not installed.', status=501)
+
+        LeaveType = request.env['hr.leave.type'].sudo()
+        domain = [('active', '=', True)]
+        if auth_emp.company_id:
+            domain = ['|', ('company_id', '=', False), ('company_id', '=', auth_emp.company_id.id)] + domain
+        types = LeaveType.search(domain, order='sequence asc, id asc')
+        return self._json_response(data=[
+            {
+                'id': t.id,
+                'name': t.name,
+                'requires_allocation': t.requires_allocation,
+                'support_document': bool(getattr(t, 'support_document', False)),
+                'request_unit': t.request_unit,
+            }
+            for t in types
+        ])
+
+    @http.route(['/api/rep/leaves'], type='http', auth='public', methods=['GET', 'POST'], csrf=False, cors='*')
+    def rep_leaves(self, **kwargs):
+        auth_emp = self._authenticate()
+        if not auth_emp:
+            return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_leaves', 'Leaves & Missions')
+        if perm_err:
+            return perm_err
+        if 'hr.leave' not in request.env:
+            return self._json_response(error='Time Off module is not installed.', status=501)
+
+        Leave = self._mobile_model('hr.leave')
+        scope_emp_ids = self._scope_employee_ids(auth_emp)
+
+        if request.httprequest.method == 'GET':
+            domain = [('employee_id', 'in', scope_emp_ids)]
+            if request.params.get('employee_id'):
+                target_emp, err = self._resolve_target_employee(auth_emp)
+                if err:
+                    return err
+                domain = [('employee_id', '=', target_emp.id)]
+            limit, offset = self._pagination_params()
+            leaves = Leave.search(domain, order='id desc', limit=limit, offset=offset)
+            return self._json_response(data=[self._serialize_leave(lv) for lv in leaves])
+
+        payload = self._parse_json()
+        if not payload:
+            return self._json_response(error='Invalid JSON payload', status=400)
+
+        holiday_status_id = payload.get('holiday_status_id') or payload.get('time_type_id')
+        date_from = payload.get('request_date_from') or payload.get('date_from')
+        date_to = payload.get('request_date_to') or payload.get('date_to') or date_from
+        if not holiday_status_id or not date_from:
+            return self._json_response(error='Missing holiday_status_id or request_date_from', status=400)
+
+        leave_vals = {
+            'employee_id': auth_emp.id,
+            'holiday_status_id': int(holiday_status_id),
+            'request_date_from': date_from,
+            'request_date_to': date_to,
+            'name': payload.get('description') or payload.get('name') or '',
+        }
+        if payload.get('request_unit_half'):
+            leave_vals['request_unit_half'] = True
+            leave_vals['request_date_from_period'] = payload.get('request_date_from_period') or 'am'
+
+        try:
+            with request.env.cr.savepoint():
+                leave = Leave.sudo().create(leave_vals)
+                self._create_attachments_from_request('hr.leave', leave.id, payload=payload)
+        except (ValidationError, UserError) as exc:
+            return self._json_response(error=str(exc), status=422)
+        except Exception as exc:
+            _logger.exception('Unexpected error creating leave request')
+            return self._json_response(error=f'{type(exc).__name__}: {exc}', status=500)
+
+        return self._json_response(data=self._serialize_leave(leave), status=201)
+
+    @http.route(['/api/rep/leaves/<int:leave_id>/attachments'],
+                type='http', auth='public', methods=['POST'], csrf=False, cors='*')
+    def rep_leave_attachments(self, leave_id, **kwargs):
+        auth_emp = self._authenticate()
+        if not auth_emp:
+            return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_leaves', 'Leaves & Missions')
+        if perm_err:
+            return perm_err
+        if 'hr.leave' not in request.env:
+            return self._json_response(error='Time Off module is not installed.', status=501)
+
+        leave = self._mobile_model('hr.leave').browse(leave_id).exists()
+        if not leave:
+            return self._json_response(error='Leave request not found', status=404)
+        if leave.employee_id.id not in self._scope_employee_ids(auth_emp):
+            return self._json_response(error='Forbidden', status=403)
+        payload = self._parse_json() or {}
+        created = self._create_attachments_from_request('hr.leave', leave.id, payload=payload)
+        if not created:
+            return self._json_response(error='No valid attachment provided', status=400)
+        return self._json_response(data={
+            'leave_id': leave.id,
+            'attachments': self._serialize_attachments('hr.leave', leave.id),
+        }, status=201)
+
     @http.route(['/api/rep/gifts/picking'], type='http', auth='public', methods=['GET', 'POST'], csrf=False, cors='*')
     def rep_gift_picking(self, **kwargs):
         auth_emp = self._authenticate()
@@ -1594,3 +2219,404 @@ class RepresentativesAPIController(http.Controller):
             return self._json_response(error=f'{type(exc).__name__}: {exc}', status=500)
 
         return self._json_response(data=self._serialize_picking(picking), status=201)
+
+    # ------------------------------------------------------------------
+    # 10. Route Plans & Visit Tracking (خطوط السير وسجل الزيارات)
+    # ------------------------------------------------------------------
+    @http.route(['/api/rep/routes'], type='http', auth='public', methods=['GET'], csrf=False, cors='*')
+    def rep_routes(self, **kwargs):
+        auth_emp = self._authenticate()
+        if not auth_emp:
+            return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_routes', 'Routes & Visits')
+        if perm_err:
+            return perm_err
+
+        target_emp, err = self._resolve_target_employee(auth_emp)
+        if err:
+            return err
+
+        date_str = (request.params.get('date') or '').strip()
+        target_date = fields.Date.from_string(date_str) if date_str else fields.Date.context_today(auth_emp)
+
+        RoutePlan = request.env['rep.route.plan'].sudo()
+        routes = RoutePlan._matching_routes_for_employee(target_emp, target_date=target_date)
+
+        visited_partner_ids = set(
+            request.env['rep.visit.log'].sudo().search([
+                ('employee_id', '=', target_emp.id),
+                ('visit_date', '=', target_date),
+            ]).mapped('partner_id').ids
+        )
+
+        result = []
+        for route in routes:
+            stops = []
+            for line in route.line_ids:
+                p = line.partner_id
+                stops.append({
+                    'line_id': line.id,
+                    'sequence': line.sequence,
+                    'partner_id': p.id,
+                    'partner_name': p.display_name,
+                    'phone': p.phone or '',
+                    'street': p.street or '',
+                    'city': p.city or '',
+                    'latitude': float(getattr(p, 'rep_latitude', 0.0) or 0.0),
+                    'longitude': float(getattr(p, 'rep_longitude', 0.0) or 0.0),
+                    'visited_today': p.id in visited_partner_ids,
+                    'notes': line.notes or '',
+                })
+            result.append({
+                'id': route.id,
+                'name': route.name,
+                'assignment_type': route.assignment_type,
+                'employee_id': route.employee_id.id if route.employee_id else None,
+                'team_id': route.team_id.id if route.team_id else None,
+                'team_name': route.team_id.name if route.team_id else None,
+                'schedule_type': route.schedule_type,
+                'day_of_week': route.day_of_week,
+                'route_date': route.route_date.isoformat() if route.route_date else None,
+                'stops': stops,
+            })
+
+        return self._json_response(data={
+            'date': target_date.isoformat(),
+            'employee_id': target_emp.id,
+            'employee_name': target_emp.name,
+            'routes': result,
+        })
+
+    @http.route(['/api/rep/routes/check'], type='http', auth='public', methods=['GET'], csrf=False, cors='*')
+    def rep_routes_check(self, **kwargs):
+        auth_emp = self._authenticate()
+        if not auth_emp:
+            return self._json_response(error='Unauthorized', status=401)
+        partner_id = request.params.get('partner_id') or request.params.get('customer_id')
+        if not partner_id:
+            return self._json_response(error='Missing partner_id', status=400)
+        partner = request.env['res.partner'].sudo().browse(int(partner_id)).exists()
+        if not partner:
+            return self._json_response(error='Customer not found', status=404)
+        target_emp, err = self._resolve_target_employee(auth_emp)
+        if err:
+            return err
+        date_str = (request.params.get('date') or '').strip()
+        target_date = fields.Date.from_string(date_str) if date_str else fields.Date.context_today(auth_emp)
+        check = request.env['rep.route.plan'].sudo().check_partner_in_route(
+            target_emp, partner, target_date=target_date,
+        )
+        return self._json_response(data={
+            'partner_id': partner.id,
+            'partner_name': partner.display_name,
+            'date': target_date.isoformat(),
+            'in_route': bool(check['in_route']),
+            'has_route_today': bool(check['has_route_today']),
+            'warning': check['warning'],
+        })
+
+    @http.route(['/api/rep/visits'], type='http', auth='public', methods=['GET', 'POST'], csrf=False, cors='*')
+    def rep_visits(self, **kwargs):
+        auth_emp = self._authenticate()
+        if not auth_emp:
+            return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_routes', 'Routes & Visits')
+        if perm_err:
+            return perm_err
+
+        Visit = request.env['rep.visit.log'].sudo()
+        scope_emp_ids = self._scope_employee_ids(auth_emp)
+
+        if request.httprequest.method == 'GET':
+            domain = [('employee_id', 'in', scope_emp_ids)]
+            if request.params.get('employee_id'):
+                target_emp, err = self._resolve_target_employee(auth_emp)
+                if err:
+                    return err
+                domain = [('employee_id', '=', target_emp.id)]
+            if request.params.get('date'):
+                domain.append(('visit_date', '=', request.params['date']))
+            limit, offset = self._pagination_params()
+            visits = Visit.search(domain, order='visit_datetime desc, id desc', limit=limit, offset=offset)
+            return self._json_response(data=[
+                {
+                    'id': v.id,
+                    'name': v.name,
+                    'employee_id': v.employee_id.id,
+                    'employee_name': v.employee_id.name,
+                    'partner_id': v.partner_id.id,
+                    'partner_name': v.partner_id.display_name,
+                    'picking_id': v.picking_id.id if v.picking_id else None,
+                    'sale_id': v.sale_id.id if v.sale_id else None,
+                    'visit_datetime': v.visit_datetime.isoformat() if v.visit_datetime else None,
+                    'visit_date': v.visit_date.isoformat() if v.visit_date else None,
+                    'rep_latitude': v.rep_latitude,
+                    'rep_longitude': v.rep_longitude,
+                    'customer_latitude': v.customer_latitude,
+                    'customer_longitude': v.customer_longitude,
+                    'distance_meters': v.distance_meters,
+                    'location_status': v.location_status,
+                    'is_in_route': v.is_in_route,
+                    'notes': v.notes or '',
+                }
+                for v in visits
+            ])
+
+        payload = self._parse_json()
+        if not payload:
+            return self._json_response(error='Invalid JSON payload', status=400)
+        partner_id = payload.get('partner_id') or payload.get('customer_id')
+        if not partner_id:
+            return self._json_response(error='Missing partner_id', status=400)
+        partner = request.env['res.partner'].sudo().browse(int(partner_id)).exists()
+        if not partner:
+            return self._json_response(error='Customer not found', status=404)
+
+        rep_lat = payload.get('latitude')
+        rep_lng = payload.get('longitude')
+        route_check = request.env['rep.route.plan'].sudo().check_partner_in_route(auth_emp, partner)
+        visit = Visit.create({
+            'employee_id': auth_emp.id,
+            'partner_id': partner.id,
+            'picking_id': int(payload['picking_id']) if payload.get('picking_id') else False,
+            'sale_id': int(payload['sale_id']) if payload.get('sale_id') else False,
+            'rep_latitude': float(rep_lat) if rep_lat is not None else 0.0,
+            'rep_longitude': float(rep_lng) if rep_lng is not None else 0.0,
+            'customer_latitude': float(getattr(partner, 'rep_latitude', 0.0) or 0.0),
+            'customer_longitude': float(getattr(partner, 'rep_longitude', 0.0) or 0.0),
+            'is_in_route': bool(route_check['in_route']),
+            'notes': payload.get('notes') or '',
+            'company_id': auth_emp.company_id.id if auth_emp.company_id else request.env.company.id,
+        })
+        return self._json_response(data={
+            'id': visit.id,
+            'location_status': visit.location_status,
+            'distance_meters': visit.distance_meters,
+            'is_in_route': visit.is_in_route,
+            'route_warning': route_check['warning'],
+        }, status=201)
+
+    # ------------------------------------------------------------------
+    # 11. Loans & Advances (السلف - hr.loan)
+    # ------------------------------------------------------------------
+    def _serialize_loan(self, loan):
+        state_labels = dict(loan._fields['state'].selection)
+        return {
+            'id': loan.id,
+            'name': loan.name,
+            'employee_id': loan.employee_id.id,
+            'employee_name': loan.employee_id.name,
+            'department_name': loan.department_id.name if loan.department_id else '',
+            'date': loan.date.isoformat() if loan.date else None,
+            'payment_date': loan.payment_date.isoformat() if loan.payment_date else None,
+            'loan_amount': float(loan.loan_amount or 0.0),
+            'installment': int(loan.installment or 1),
+            'total_amount': float(loan.total_amount or 0.0),
+            'total_paid_amount': float(loan.total_paid_amount or 0.0),
+            'balance_amount': float(loan.balance_amount or 0.0),
+            'state': loan.state,
+            'state_label': state_labels.get(loan.state, loan.state),
+            'installment_lines': [
+                {
+                    'id': line.id,
+                    'date': line.date.isoformat() if line.date else None,
+                    'amount': float(line.amount or 0.0),
+                    'paid': bool(line.paid),
+                }
+                for line in loan.loan_line_ids
+            ],
+        }
+
+    @http.route(['/api/rep/loans'], type='http', auth='public', methods=['GET', 'POST'], csrf=False, cors='*')
+    def rep_loans(self, **kwargs):
+        auth_emp = self._authenticate()
+        if not auth_emp:
+            return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_loans', 'Loans & Advances')
+        if perm_err:
+            return perm_err
+        if 'hr.loan' not in request.env:
+            return self._json_response(error='Loan management module is not installed.', status=501)
+
+        Loan = self._mobile_model('hr.loan')
+        scope_emp_ids = self._scope_employee_ids(auth_emp)
+
+        if request.httprequest.method == 'GET':
+            domain = [('employee_id', 'in', scope_emp_ids)]
+            if request.params.get('employee_id'):
+                target_emp, err = self._resolve_target_employee(auth_emp)
+                if err:
+                    return err
+                domain = [('employee_id', '=', target_emp.id)]
+            limit, offset = self._pagination_params()
+            loans = Loan.search(domain, order='id desc', limit=limit, offset=offset)
+            return self._json_response(data=[self._serialize_loan(l) for l in loans])
+
+        payload = self._parse_json()
+        if not payload:
+            return self._json_response(error='Invalid JSON payload', status=400)
+
+        try:
+            loan_amount = float(payload.get('loan_amount') or 0.0)
+            installment = int(payload.get('installment') or 1)
+        except (TypeError, ValueError):
+            return self._json_response(error='Invalid loan_amount or installment', status=400)
+
+        if loan_amount <= 0 or installment <= 0:
+            return self._json_response(error='loan_amount and installment must be > 0', status=400)
+
+        company = auth_emp.company_id or request.env.company
+        loan_vals = {
+            'employee_id': auth_emp.id,
+            'loan_amount': loan_amount,
+            'installment': installment,
+            'payment_date': payload.get('payment_date') or fields.Date.context_today(auth_emp),
+            'company_id': company.id,
+            'currency_id': company.currency_id.id,
+        }
+
+        try:
+            with request.env.cr.savepoint():
+                loan = Loan.with_company(company).sudo().create(loan_vals)
+                loan.action_compute_installment()
+                loan.action_submit()
+        except (ValidationError, UserError) as exc:
+            return self._json_response(error=str(exc), status=422)
+        except Exception as exc:
+            _logger.exception('Unexpected error creating loan request')
+            return self._json_response(error=f'{type(exc).__name__}: {exc}', status=500)
+
+        return self._json_response(data=self._serialize_loan(loan), status=201)
+
+    # ------------------------------------------------------------------
+    # 12. Time Off / Leaves & Missions (اجازات ومأموريات - hr.leave)
+    # ------------------------------------------------------------------
+    def _serialize_leave(self, leave):
+        state_labels = dict(leave._fields['state'].selection)
+        return {
+            'id': leave.id,
+            'employee_id': leave.employee_id.id,
+            'employee_name': leave.employee_id.name,
+            'holiday_status_id': leave.holiday_status_id.id,
+            'holiday_status_name': leave.holiday_status_id.name,
+            'request_date_from': leave.request_date_from.isoformat() if leave.request_date_from else None,
+            'request_date_to': leave.request_date_to.isoformat() if leave.request_date_to else None,
+            'number_of_days': float(leave.number_of_days or 0.0),
+            'request_unit_half': bool(leave.request_unit_half),
+            'request_date_from_period': leave.request_date_from_period or None,
+            'description': leave.name or '',
+            'state': leave.state,
+            'state_label': state_labels.get(leave.state, leave.state),
+            'attachments': self._serialize_attachments('hr.leave', leave.id),
+        }
+
+    @http.route(['/api/rep/leave-types'], type='http', auth='public', methods=['GET'], csrf=False, cors='*')
+    def rep_leave_types(self, **kwargs):
+        auth_emp = self._authenticate()
+        if not auth_emp:
+            return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_leaves', 'Leaves & Missions')
+        if perm_err:
+            return perm_err
+        if 'hr.leave.type' not in request.env:
+            return self._json_response(error='Time Off module is not installed.', status=501)
+
+        LeaveType = request.env['hr.leave.type'].sudo()
+        domain = [('active', '=', True)]
+        if auth_emp.company_id:
+            domain = ['|', ('company_id', '=', False), ('company_id', '=', auth_emp.company_id.id)] + domain
+        types = LeaveType.search(domain, order='sequence asc, id asc')
+        return self._json_response(data=[
+            {
+                'id': t.id,
+                'name': t.name,
+                'requires_allocation': t.requires_allocation,
+                'support_document': bool(getattr(t, 'support_document', False)),
+                'request_unit': t.request_unit,
+            }
+            for t in types
+        ])
+
+    @http.route(['/api/rep/leaves'], type='http', auth='public', methods=['GET', 'POST'], csrf=False, cors='*')
+    def rep_leaves(self, **kwargs):
+        auth_emp = self._authenticate()
+        if not auth_emp:
+            return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_leaves', 'Leaves & Missions')
+        if perm_err:
+            return perm_err
+        if 'hr.leave' not in request.env:
+            return self._json_response(error='Time Off module is not installed.', status=501)
+
+        Leave = self._mobile_model('hr.leave')
+        scope_emp_ids = self._scope_employee_ids(auth_emp)
+
+        if request.httprequest.method == 'GET':
+            domain = [('employee_id', 'in', scope_emp_ids)]
+            if request.params.get('employee_id'):
+                target_emp, err = self._resolve_target_employee(auth_emp)
+                if err:
+                    return err
+                domain = [('employee_id', '=', target_emp.id)]
+            limit, offset = self._pagination_params()
+            leaves = Leave.search(domain, order='id desc', limit=limit, offset=offset)
+            return self._json_response(data=[self._serialize_leave(lv) for lv in leaves])
+
+        payload = self._parse_json()
+        if not payload:
+            return self._json_response(error='Invalid JSON payload', status=400)
+
+        holiday_status_id = payload.get('holiday_status_id') or payload.get('time_type_id')
+        date_from = payload.get('request_date_from') or payload.get('date_from')
+        date_to = payload.get('request_date_to') or payload.get('date_to') or date_from
+        if not holiday_status_id or not date_from:
+            return self._json_response(error='Missing holiday_status_id or request_date_from', status=400)
+
+        leave_vals = {
+            'employee_id': auth_emp.id,
+            'holiday_status_id': int(holiday_status_id),
+            'request_date_from': date_from,
+            'request_date_to': date_to,
+            'name': payload.get('description') or payload.get('name') or '',
+        }
+        if payload.get('request_unit_half'):
+            leave_vals['request_unit_half'] = True
+            leave_vals['request_date_from_period'] = payload.get('request_date_from_period') or 'am'
+
+        try:
+            with request.env.cr.savepoint():
+                leave = Leave.sudo().create(leave_vals)
+                self._create_attachments_from_request('hr.leave', leave.id, payload=payload)
+        except (ValidationError, UserError) as exc:
+            return self._json_response(error=str(exc), status=422)
+        except Exception as exc:
+            _logger.exception('Unexpected error creating leave request')
+            return self._json_response(error=f'{type(exc).__name__}: {exc}', status=500)
+
+        return self._json_response(data=self._serialize_leave(leave), status=201)
+
+    @http.route(['/api/rep/leaves/<int:leave_id>/attachments'],
+                type='http', auth='public', methods=['POST'], csrf=False, cors='*')
+    def rep_leave_attachments(self, leave_id, **kwargs):
+        auth_emp = self._authenticate()
+        if not auth_emp:
+            return self._json_response(error='Unauthorized', status=401)
+        perm_err = self._require_permission(auth_emp, 'app_show_leaves', 'Leaves & Missions')
+        if perm_err:
+            return perm_err
+        if 'hr.leave' not in request.env:
+            return self._json_response(error='Time Off module is not installed.', status=501)
+
+        leave = self._mobile_model('hr.leave').browse(leave_id).exists()
+        if not leave:
+            return self._json_response(error='Leave request not found', status=404)
+        if leave.employee_id.id not in self._scope_employee_ids(auth_emp):
+            return self._json_response(error='Forbidden', status=403)
+        payload = self._parse_json() or {}
+        created = self._create_attachments_from_request('hr.leave', leave.id, payload=payload)
+        if not created:
+            return self._json_response(error='No valid attachment provided', status=400)
+        return self._json_response(data={
+            'leave_id': leave.id,
+            'attachments': self._serialize_attachments('hr.leave', leave.id),
+        }, status=201)

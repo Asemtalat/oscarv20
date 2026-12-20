@@ -1,0 +1,249 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Res Partner GPS Location -->
+    <record id="view_partner_form_rep_location" model="ir.ui.view">
+        <field name="name">res.partner.form.rep.location</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='rep_employee_id']" position="after">
+                <field name="rep_latitude"/>
+                <field name="rep_longitude"/>
+                <field name="rep_location_updated_at" readonly="1" invisible="not rep_location_updated_at"/>
+                <field name="rep_location_updated_by" readonly="1" invisible="not rep_location_updated_by"/>
+                <button name="action_open_rep_google_maps" type="object"
+                        string="Open in Google Maps" icon="fa-map-marker"
+                        class="btn-link"
+                        invisible="not rep_latitude and not rep_longitude"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Route Plans (خطوط السير) -->
+    <record id="view_rep_route_plan_list" model="ir.ui.view">
+        <field name="name">rep.route.plan.list</field>
+        <field name="model">rep.route.plan</field>
+        <field name="arch" type="xml">
+            <list string="Route Plans (خطوط السير)">
+                <field name="name"/>
+                <field name="assignment_type"/>
+                <field name="employee_id"/>
+                <field name="team_id"/>
+                <field name="schedule_type"/>
+                <field name="day_of_week" invisible="schedule_type != 'weekly'"/>
+                <field name="route_date" invisible="schedule_type != 'daily'"/>
+                <field name="partner_count"/>
+                <field name="active" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_rep_route_plan_form" model="ir.ui.view">
+        <field name="name">rep.route.plan.form</field>
+        <field name="model">rep.route.plan</field>
+        <field name="arch" type="xml">
+            <form string="Route Plan (خط السير)">
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. خط سير السبت - مدينة نصر"/></h1>
+                    </div>
+                    <group>
+                        <group string="Assignment">
+                            <field name="assignment_type" widget="radio"/>
+                            <field name="employee_id"
+                                   invisible="assignment_type != 'employee'"
+                                   required="assignment_type == 'employee'"/>
+                            <field name="team_id"
+                                   invisible="assignment_type != 'team'"
+                                   required="assignment_type == 'team'"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active"/>
+                        </group>
+                        <group string="Schedule">
+                            <field name="schedule_type" widget="radio"/>
+                            <field name="day_of_week"
+                                   invisible="schedule_type != 'weekly'"
+                                   required="schedule_type == 'weekly'"/>
+                            <field name="route_date"
+                                   invisible="schedule_type != 'daily'"
+                                   required="schedule_type == 'daily'"/>
+                            <field name="partner_count"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Customers (العملاء في خط السير)" name="customers">
+                            <field name="line_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="partner_id"/>
+                                    <field name="partner_phone"/>
+                                    <field name="partner_latitude"/>
+                                    <field name="partner_longitude"/>
+                                    <field name="notes"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Notes" name="notes">
+                            <field name="notes"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_rep_route_plan_search" model="ir.ui.view">
+        <field name="name">rep.route.plan.search</field>
+        <field name="model">rep.route.plan</field>
+        <field name="arch" type="xml">
+            <search string="Search Route Plans">
+                <field name="name"/>
+                <field name="employee_id"/>
+                <field name="team_id"/>
+                <field name="line_ids" string="Customer" filter_domain="[('line_ids.partner_id', 'ilike', self)]"/>
+                <filter name="weekly" string="Weekly" domain="[('schedule_type', '=', 'weekly')]"/>
+                <filter name="daily" string="Specific Date" domain="[('schedule_type', '=', 'daily')]"/>
+                <separator/>
+                <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter name="group_emp" string="Representative" context="{'group_by': 'employee_id'}"/>
+                    <filter name="group_team" string="Sales Team" context="{'group_by': 'team_id'}"/>
+                    <filter name="group_day" string="Day of Week" context="{'group_by': 'day_of_week'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_rep_route_plan" model="ir.actions.act_window">
+        <field name="name">Route Plans (خطوط السير)</field>
+        <field name="res_model">rep.route.plan</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Visit Logs & Location Tracking (سجل الزيارات وتتبع المواقع) -->
+    <record id="view_rep_visit_log_list" model="ir.ui.view">
+        <field name="name">rep.visit.log.list</field>
+        <field name="model">rep.visit.log</field>
+        <field name="arch" type="xml">
+            <list string="Visit Logs &amp; Location Comparison"
+                  decoration-danger="location_status == 'far'"
+                  decoration-warning="not is_in_route"
+                  decoration-success="location_status == 'matched' and is_in_route">
+                <field name="visit_datetime"/>
+                <field name="employee_id"/>
+                <field name="partner_id"/>
+                <field name="picking_id"/>
+                <field name="sale_id" optional="show"/>
+                <field name="is_in_route"/>
+                <field name="location_status" widget="badge"
+                       decoration-success="location_status == 'matched'"
+                       decoration-danger="location_status == 'far'"
+                       decoration-warning="location_status in ('no_customer_loc', 'no_rep_loc')"/>
+                <field name="distance_meters"/>
+                <field name="rep_latitude" optional="hide"/>
+                <field name="rep_longitude" optional="hide"/>
+                <field name="customer_latitude" optional="hide"/>
+                <field name="customer_longitude" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_rep_visit_log_form" model="ir.ui.view">
+        <field name="name">rep.visit.log.form</field>
+        <field name="model">rep.visit.log</field>
+        <field name="arch" type="xml">
+            <form string="Visit Log">
+                <sheet>
+                    <group>
+                        <group string="Visit Details">
+                            <field name="employee_id"/>
+                            <field name="partner_id"/>
+                            <field name="visit_datetime"/>
+                            <field name="visit_date"/>
+                            <field name="is_in_route"/>
+                            <field name="picking_id"/>
+                            <field name="sale_id"/>
+                        </group>
+                        <group string="GPS Location Comparison">
+                            <field name="location_status" widget="badge"/>
+                            <field name="distance_meters"/>
+                            <field name="rep_latitude"/>
+                            <field name="rep_longitude"/>
+                            <button name="action_open_rep_map" type="object"
+                                    string="View Rep Location on Map" icon="fa-map-marker"
+                                    class="btn-link"
+                                    invisible="not rep_latitude and not rep_longitude"/>
+                            <field name="customer_latitude"/>
+                            <field name="customer_longitude"/>
+                            <button name="action_open_customer_map" type="object"
+                                    string="View Customer Location on Map" icon="fa-map-marker"
+                                    class="btn-link"
+                                    invisible="not customer_latitude and not customer_longitude"/>
+                        </group>
+                    </group>
+                    <group string="Notes">
+                        <field name="notes" nolabel="1"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_rep_visit_log_search" model="ir.ui.view">
+        <field name="name">rep.visit.log.search</field>
+        <field name="model">rep.visit.log</field>
+        <field name="arch" type="xml">
+            <search string="Search Visit Logs">
+                <field name="employee_id"/>
+                <field name="partner_id"/>
+                <field name="picking_id"/>
+                <field name="sale_id"/>
+                <filter name="today" string="Today" domain="[('visit_date', '=', context_today().strftime('%Y-%m-%d'))]"/>
+                <filter name="out_of_route" string="Out of Route" domain="[('is_in_route', '=', False)]"/>
+                <filter name="far_location" string="Far From Customer" domain="[('location_status', '=', 'far')]"/>
+                <filter name="matched_location" string="Matched Location" domain="[('location_status', '=', 'matched')]"/>
+                <group>
+                    <filter name="group_employee" string="Representative" context="{'group_by': 'employee_id'}"/>
+                    <filter name="group_partner" string="Customer" context="{'group_by': 'partner_id'}"/>
+                    <filter name="group_status" string="Location Status" context="{'group_by': 'location_status'}"/>
+                    <filter name="group_date" string="Visit Date" context="{'group_by': 'visit_date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_rep_visit_log" model="ir.actions.act_window">
+        <field name="name">Visit Logs &amp; GPS Tracking (سجل الزيارات)</field>
+        <field name="res_model">rep.visit.log</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Menus under Sales -->
+    <menuitem id="menu_rep_routes_root"
+              name="Routes &amp; Visits (خطوط السير)"
+              parent="sale.sale_menu_root"
+              sequence="45"/>
+    <menuitem id="menu_rep_route_plan"
+              name="Route Plans (خطوط السير)"
+              parent="menu_rep_routes_root"
+              action="action_rep_route_plan"
+              sequence="10"/>
+    <menuitem id="menu_rep_visit_log"
+              name="Visit Logs &amp; GPS (سجل الزيارات)"
+              parent="menu_rep_routes_root"
+              action="action_rep_visit_log"
+              sequence="20"/>
+
+    <!-- Out-of-Route indicator on Sale Order -->
+    <record id="view_order_form_rep_route" model="ir.ui.view">
+        <field name="name">sale.order.form.rep.route</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='rep_employee_id']" position="after">
+                <field name="is_out_of_route" readonly="1" invisible="not is_out_of_route"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

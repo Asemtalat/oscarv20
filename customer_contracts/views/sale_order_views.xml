@@ -32,5 +32,45 @@
             </xpath>
         </field>
     </record>
+
+    <record id="view_order_tree_inherit_customer_contracts" model="ir.ui.view">
+        <field name="name">sale.order.list.inherit.customer.contracts</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="contract_id" optional="show"/>
+                <field name="customer_branch_id" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_quotation_tree_inherit_customer_contracts" model="ir.ui.view">
+        <field name="name">sale.order.quotation.list.inherit.customer.contracts</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_quotation_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="contract_id" optional="show"/>
+                <field name="customer_branch_id" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_sales_order_filter_inherit_customer_contracts" model="ir.ui.view">
+        <field name="name">sale.order.search.inherit.customer.contracts</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_sales_order_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="contract_id"/>
+                <field name="customer_branch_id"/>
+            </xpath>
+            <xpath expr="//filter[@name='customer']" position="after">
+                <filter name="group_by_contract_id" string="عقد العميل" context="{'group_by': 'contract_id'}"/>
+                <filter name="group_by_customer_branch_id" string="الفرع / المنفذ" context="{'group_by': 'customer_branch_id'}"/>
+            </xpath>
+        </field>
+    </record>
 </odoo>
 

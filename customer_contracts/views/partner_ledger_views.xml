@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Add Sub-Customer (Contact) and Branch/Outlet columns to Partner Ledger -->
+    <record id="partner_ledger_report_sub_partner_name" model="account.report.column">
+        <field name="report_id" ref="account_reports.partner_ledger_report"/>
+        <field name="name">العميل الفرعي / Contact</field>
+        <field name="expression_label">sub_partner_name</field>
+        <field name="figure_type">string</field>
+        <field name="sequence">15</field>
+    </record>
+
+    <record id="partner_ledger_report_customer_branch_name" model="account.report.column">
+        <field name="report_id" ref="account_reports.partner_ledger_report"/>
+        <field name="name">الفرع / المنفذ</field>
+        <field name="expression_label">customer_branch_name</field>
+        <field name="figure_type">string</field>
+        <field name="sequence">16</field>
+    </record>
+
+    <record id="partner_ledger_report_expression_sub_partner_name" model="account.report.expression">
+        <field name="report_line_id" ref="account_reports.partner_ledger_report_line"/>
+        <field name="label">sub_partner_name</field>
+        <field name="engine">custom</field>
+        <field name="formula">_report_engine_partner_ledger_report</field>
+        <field name="subformula">sub_partner_name</field>
+    </record>
+
+    <record id="partner_ledger_report_expression_customer_branch_name" model="account.report.expression">
+        <field name="report_line_id" ref="account_reports.partner_ledger_report_line"/>
+        <field name="label">customer_branch_name</field>
+        <field name="engine">custom</field>
+        <field name="formula">_report_engine_partner_ledger_report</field>
+        <field name="subformula">customer_branch_name</field>
+    </record>
+</odoo>

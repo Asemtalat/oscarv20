@@ -131,6 +131,9 @@ class HrEmployee(models.Model):
     app_show_payments = fields.Boolean(string='Show Payments', default=True)
     app_show_returns = fields.Boolean(string='Show Returns', default=True)
     app_show_gifts = fields.Boolean(string='Show Gift Disbursement', default=True)
+    app_show_routes = fields.Boolean(string='Show Routes & Visits', default=True)
+    app_show_loans = fields.Boolean(string='Show Loans & Advances', default=True)
+    app_show_leaves = fields.Boolean(string='Show Leaves & Missions', default=True)
 
     def _auto_init(self):
         cr = self.env.cr

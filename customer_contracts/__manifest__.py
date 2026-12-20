@@ -32,6 +32,7 @@
         'views/product_pricelist_views.xml',
         'views/sale_order_views.xml',
         'views/account_move_views.xml',
+        'views/partner_ledger_views.xml',
         'views/contract_menus.xml',
     ],
     'assets': {

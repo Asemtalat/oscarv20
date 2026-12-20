@@ -1,0 +1,4 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_rep_route_plan_user,rep.route.plan.user,model_rep_route_plan,base.group_user,1,1,1,1
+access_rep_route_plan_line_user,rep.route.plan.line.user,model_rep_route_plan_line,base.group_user,1,1,1,1
+access_rep_visit_log_user,rep.visit.log.user,model_rep_visit_log,base.group_user,1,1,1,1

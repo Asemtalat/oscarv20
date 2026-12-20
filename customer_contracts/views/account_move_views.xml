@@ -10,6 +10,10 @@
                        invisible="move_type not in ('out_invoice', 'out_refund', 'out_receipt')"
                        readonly="state != 'draft'"
                        options="{'no_create': True}"/>
+                <field name="customer_branch_id"
+                       invisible="move_type not in ('out_invoice', 'out_refund', 'out_receipt')"
+                       readonly="state != 'draft'"
+                       options="{'no_create': True}"/>
                 <field name="contract_line_id"
                        invisible="not contract_line_id"
                        readonly="1"/>
@@ -70,6 +74,36 @@
                         domain="[]"
                         context="{'group_by': 'date:month'}"/>
             </filter>
+        </field>
+    </record>
+
+    <record id="view_invoice_tree_inherit_customer_contracts" model="ir.ui.view">
+        <field name="name">account.move.invoice.list.inherit.customer.contracts</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_invoice_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='invoice_partner_display_name']" position="after">
+                <field name="contract_id" optional="show"
+                       column_invisible="context.get('default_move_type') not in ('out_invoice', 'out_refund', 'out_receipt')"/>
+                <field name="customer_branch_id" optional="show"
+                       column_invisible="context.get('default_move_type') not in ('out_invoice', 'out_refund', 'out_receipt')"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_account_invoice_filter_inherit_customer_contracts" model="ir.ui.view">
+        <field name="name">account.move.invoice.search.inherit.customer.contracts</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_account_invoice_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="contract_id"/>
+                <field name="customer_branch_id"/>
+            </xpath>
+            <xpath expr="//filter[@name='group_by_partner_id']" position="after">
+                <filter name="group_by_contract_id" string="عقد العميل" context="{'group_by': 'contract_id'}"/>
+                <filter name="group_by_customer_branch_id" string="الفرع / المنفذ" context="{'group_by': 'customer_branch_id'}"/>
+            </xpath>
         </field>
     </record>
 </odoo>

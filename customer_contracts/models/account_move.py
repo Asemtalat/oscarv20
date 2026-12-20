@@ -22,8 +22,27 @@ class AccountMove(models.Model):
         index='btree_not_null',
         copy=False,
     )
+    customer_branch_id = fields.Many2one(
+        comodel_name='customer.branch',
+        string='الفرع / المنفذ',
+        compute='_compute_customer_branch_id',
+        store=True,
+        readonly=False,
+        precompute=True,
+        index='btree_not_null',
+        copy=False,
+    )
     contract_period_start = fields.Date(string='بداية فترة العقد', copy=False)
     contract_period_end = fields.Date(string='نهاية فترة العقد', copy=False)
+
+    @api.depends('line_ids.sale_line_ids.order_id.customer_branch_id', 'move_type', 'state')
+    def _compute_customer_branch_id(self):
+        for move in self:
+            if move.state != 'draft' or move.move_type not in ('out_invoice', 'out_refund', 'out_receipt'):
+                continue
+            so_branches = move.line_ids.sale_line_ids.order_id.customer_branch_id
+            if so_branches and not move.customer_branch_id:
+                move.customer_branch_id = so_branches[:1]
 
     @api.depends('partner_id', 'partner_shipping_id', 'company_id', 'invoice_date', 'date', 'move_type')
     def _compute_contract_id(self):
