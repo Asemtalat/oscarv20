@@ -19,7 +19,7 @@
         'raval_contact_type_and_limit',
     ],
     'data': [
-        'security/ir.model.access.csv',
+        'security/ir.access.csv',
         'data/rep_employee_group_data.xml',
         'views/hr_employee_views.xml',
         'views/stock_warehouse_views.xml',
