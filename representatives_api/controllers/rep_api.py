@@ -2061,10 +2061,11 @@ class RepresentativesAPIController(http.Controller):
         perm_err = self._require_permission(auth_emp, 'app_show_leaves', 'Leaves & Missions')
         if perm_err:
             return perm_err
-        if 'hr.leave.type' not in request.env:
+        if 'hr.leave' not in request.env:
             return self._json_response(error='Time Off module is not installed.', status=501)
 
-        LeaveType = request.env['hr.leave.type'].sudo()
+        leave_type_model = request.env['hr.leave']._fields['holiday_status_id'].comodel_name
+        LeaveType = request.env[leave_type_model].sudo()
         domain = [('active', '=', True)]
         if auth_emp.company_id:
             domain = ['|', ('company_id', '=', False), ('company_id', '=', auth_emp.company_id.id)] + domain
@@ -2570,10 +2571,11 @@ class RepresentativesAPIController(http.Controller):
         perm_err = self._require_permission(auth_emp, 'app_show_leaves', 'Leaves & Missions')
         if perm_err:
             return perm_err
-        if 'hr.leave.type' not in request.env:
+        if 'hr.leave' not in request.env:
             return self._json_response(error='Time Off module is not installed.', status=501)
 
-        LeaveType = request.env['hr.leave.type'].sudo()
+        leave_type_model = request.env['hr.leave']._fields['holiday_status_id'].comodel_name
+        LeaveType = request.env[leave_type_model].sudo()
         domain = [('active', '=', True)]
         if auth_emp.company_id:
             domain = ['|', ('company_id', '=', False), ('company_id', '=', auth_emp.company_id.id)] + domain
