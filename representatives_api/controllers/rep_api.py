@@ -2083,6 +2083,11 @@ class RepresentativesAPIController(http.Controller):
                 domain.append(('active', '=', True))
             if 'time_off_selectable' in LeaveType._fields:
                 domain.append(('time_off_selectable', '=', True))
+            if 'allowed_work_entry_type_ids' in Leave._fields:
+                dummy = Leave.sudo().new({'employee_id': auth_emp.id})
+                domain.append(('id', 'in', dummy.allowed_work_entry_type_ids.ids))
+            elif 'country_id' in LeaveType._fields and auth_emp.company_id and auth_emp.company_id.country_id:
+                domain = ['|', ('country_id', '=', False), ('country_id', '=', auth_emp.company_id.country_id.id)] + domain
             if auth_emp.company_id and 'company_id' in LeaveType._fields:
                 domain = ['|', ('company_id', '=', False), ('company_id', '=', auth_emp.company_id.id)] + domain
             order = 'sequence asc, id asc' if 'sequence' in LeaveType._fields else 'id asc'
@@ -2618,6 +2623,11 @@ class RepresentativesAPIController(http.Controller):
                 domain.append(('active', '=', True))
             if 'time_off_selectable' in LeaveType._fields:
                 domain.append(('time_off_selectable', '=', True))
+            if 'allowed_work_entry_type_ids' in Leave._fields:
+                dummy = Leave.sudo().new({'employee_id': auth_emp.id})
+                domain.append(('id', 'in', dummy.allowed_work_entry_type_ids.ids))
+            elif 'country_id' in LeaveType._fields and auth_emp.company_id and auth_emp.company_id.country_id:
+                domain = ['|', ('country_id', '=', False), ('country_id', '=', auth_emp.company_id.country_id.id)] + domain
             if auth_emp.company_id and 'company_id' in LeaveType._fields:
                 domain = ['|', ('company_id', '=', False), ('company_id', '=', auth_emp.company_id.id)] + domain
             order = 'sequence asc, id asc' if 'sequence' in LeaveType._fields else 'id asc'
