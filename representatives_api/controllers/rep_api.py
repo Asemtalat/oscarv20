@@ -2064,22 +2064,27 @@ class RepresentativesAPIController(http.Controller):
         if 'hr.leave' not in request.env:
             return self._json_response(error='Time Off module is not installed.', status=501)
 
-        leave_type_model = request.env['hr.leave']._fields['holiday_status_id'].comodel_name
-        LeaveType = request.env[leave_type_model].sudo()
-        domain = [('active', '=', True)]
-        if auth_emp.company_id:
-            domain = ['|', ('company_id', '=', False), ('company_id', '=', auth_emp.company_id.id)] + domain
-        types = LeaveType.search(domain, order='sequence asc, id asc')
-        return self._json_response(data=[
-            {
-                'id': t.id,
-                'name': t.name,
-                'requires_allocation': t.requires_allocation,
-                'support_document': bool(getattr(t, 'support_document', False)),
-                'request_unit': t.request_unit,
-            }
-            for t in types
-        ])
+        try:
+            leave_type_model = request.env['hr.leave']._fields['holiday_status_id'].comodel_name
+            LeaveType = request.env[leave_type_model].sudo()
+            domain = [('active', '=', True)] if 'active' in LeaveType._fields else []
+            if auth_emp.company_id and 'company_id' in LeaveType._fields:
+                domain = ['|', ('company_id', '=', False), ('company_id', '=', auth_emp.company_id.id)] + domain
+            order = 'sequence asc, id asc' if 'sequence' in LeaveType._fields else 'id asc'
+            types = LeaveType.search(domain, order=order)
+            return self._json_response(data=[
+                {
+                    'id': t.id,
+                    'name': t.name,
+                    'requires_allocation': getattr(t, 'requires_allocation', 'no') or 'no',
+                    'support_document': bool(getattr(t, 'support_document', False)),
+                    'request_unit': getattr(t, 'request_unit', 'day') or 'day',
+                }
+                for t in types
+            ])
+        except Exception as exc:
+            _logger.exception('Unexpected error fetching leave types')
+            return self._json_response(error=f'{type(exc).__name__}: {exc}', status=500)
 
     @http.route(['/api/rep/leaves'], type='http', auth='public', methods=['GET', 'POST'], csrf=False, cors='*')
     def rep_leaves(self, **kwargs):
@@ -2574,22 +2579,27 @@ class RepresentativesAPIController(http.Controller):
         if 'hr.leave' not in request.env:
             return self._json_response(error='Time Off module is not installed.', status=501)
 
-        leave_type_model = request.env['hr.leave']._fields['holiday_status_id'].comodel_name
-        LeaveType = request.env[leave_type_model].sudo()
-        domain = [('active', '=', True)]
-        if auth_emp.company_id:
-            domain = ['|', ('company_id', '=', False), ('company_id', '=', auth_emp.company_id.id)] + domain
-        types = LeaveType.search(domain, order='sequence asc, id asc')
-        return self._json_response(data=[
-            {
-                'id': t.id,
-                'name': t.name,
-                'requires_allocation': t.requires_allocation,
-                'support_document': bool(getattr(t, 'support_document', False)),
-                'request_unit': t.request_unit,
-            }
-            for t in types
-        ])
+        try:
+            leave_type_model = request.env['hr.leave']._fields['holiday_status_id'].comodel_name
+            LeaveType = request.env[leave_type_model].sudo()
+            domain = [('active', '=', True)] if 'active' in LeaveType._fields else []
+            if auth_emp.company_id and 'company_id' in LeaveType._fields:
+                domain = ['|', ('company_id', '=', False), ('company_id', '=', auth_emp.company_id.id)] + domain
+            order = 'sequence asc, id asc' if 'sequence' in LeaveType._fields else 'id asc'
+            types = LeaveType.search(domain, order=order)
+            return self._json_response(data=[
+                {
+                    'id': t.id,
+                    'name': t.name,
+                    'requires_allocation': getattr(t, 'requires_allocation', 'no') or 'no',
+                    'support_document': bool(getattr(t, 'support_document', False)),
+                    'request_unit': getattr(t, 'request_unit', 'day') or 'day',
+                }
+                for t in types
+            ])
+        except Exception as exc:
+            _logger.exception('Unexpected error fetching leave types')
+            return self._json_response(error=f'{type(exc).__name__}: {exc}', status=500)
 
     @http.route(['/api/rep/leaves'], type='http', auth='public', methods=['GET', 'POST'], csrf=False, cors='*')
     def rep_leaves(self, **kwargs):
