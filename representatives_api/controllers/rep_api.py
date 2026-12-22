@@ -2034,19 +2034,28 @@ class RepresentativesAPIController(http.Controller):
     # ------------------------------------------------------------------
     # 12. Time Off / Leaves & Missions (اجازات ومأموريات - hr.leave)
     # ------------------------------------------------------------------
+    @staticmethod
+    def _leave_type_field(leave_model):
+        return 'work_entry_type_id' if 'work_entry_type_id' in leave_model._fields else 'holiday_status_id'
+
     def _serialize_leave(self, leave):
         state_labels = dict(leave._fields['state'].selection)
+        type_field = self._leave_type_field(leave)
+        leave_type = getattr(leave, type_field, False)
+        duration = getattr(leave, 'request_duration', None)
+        is_half = bool(getattr(leave, 'request_unit_half', False) or duration in ('am', 'pm'))
+        period = getattr(leave, 'request_date_from_period', None) or (duration if duration in ('am', 'pm') else None)
         return {
             'id': leave.id,
             'employee_id': leave.employee_id.id,
             'employee_name': leave.employee_id.name,
-            'holiday_status_id': leave.holiday_status_id.id,
-            'holiday_status_name': leave.holiday_status_id.name,
+            'holiday_status_id': leave_type.id if leave_type else 0,
+            'holiday_status_name': leave_type.name if leave_type else '',
             'request_date_from': leave.request_date_from.isoformat() if leave.request_date_from else None,
             'request_date_to': leave.request_date_to.isoformat() if leave.request_date_to else None,
             'number_of_days': float(leave.number_of_days or 0.0),
-            'request_unit_half': bool(leave.request_unit_half),
-            'request_date_from_period': leave.request_date_from_period or None,
+            'request_unit_half': is_half,
+            'request_date_from_period': period,
             'description': leave.name or '',
             'state': leave.state,
             'state_label': state_labels.get(leave.state, leave.state),
@@ -2065,9 +2074,15 @@ class RepresentativesAPIController(http.Controller):
             return self._json_response(error='Time Off module is not installed.', status=501)
 
         try:
-            leave_type_model = request.env['hr.leave']._fields['holiday_status_id'].comodel_name
+            Leave = request.env['hr.leave']
+            type_field = self._leave_type_field(Leave)
+            leave_type_model = Leave._fields[type_field].comodel_name
             LeaveType = request.env[leave_type_model].sudo()
-            domain = [('active', '=', True)] if 'active' in LeaveType._fields else []
+            domain = []
+            if 'active' in LeaveType._fields:
+                domain.append(('active', '=', True))
+            if 'time_off_selectable' in LeaveType._fields:
+                domain.append(('time_off_selectable', '=', True))
             if auth_emp.company_id and 'company_id' in LeaveType._fields:
                 domain = ['|', ('company_id', '=', False), ('company_id', '=', auth_emp.company_id.id)] + domain
             order = 'sequence asc, id asc' if 'sequence' in LeaveType._fields else 'id asc'
@@ -2121,16 +2136,21 @@ class RepresentativesAPIController(http.Controller):
         if not holiday_status_id or not date_from:
             return self._json_response(error='Missing holiday_status_id or request_date_from', status=400)
 
+        type_field = self._leave_type_field(Leave)
         leave_vals = {
             'employee_id': auth_emp.id,
-            'holiday_status_id': int(holiday_status_id),
+            type_field: int(holiday_status_id),
             'request_date_from': date_from,
             'request_date_to': date_to,
             'name': payload.get('description') or payload.get('name') or '',
         }
         if payload.get('request_unit_half'):
-            leave_vals['request_unit_half'] = True
-            leave_vals['request_date_from_period'] = payload.get('request_date_from_period') or 'am'
+            period = payload.get('request_date_from_period') or 'am'
+            if 'request_duration' in Leave._fields:
+                leave_vals['request_duration'] = period
+            elif 'request_unit_half' in Leave._fields:
+                leave_vals['request_unit_half'] = True
+                leave_vals['request_date_from_period'] = period
 
         try:
             with request.env.cr.savepoint():
@@ -2549,19 +2569,28 @@ class RepresentativesAPIController(http.Controller):
     # ------------------------------------------------------------------
     # 12. Time Off / Leaves & Missions (اجازات ومأموريات - hr.leave)
     # ------------------------------------------------------------------
+    @staticmethod
+    def _leave_type_field(leave_model):
+        return 'work_entry_type_id' if 'work_entry_type_id' in leave_model._fields else 'holiday_status_id'
+
     def _serialize_leave(self, leave):
         state_labels = dict(leave._fields['state'].selection)
+        type_field = self._leave_type_field(leave)
+        leave_type = getattr(leave, type_field, False)
+        duration = getattr(leave, 'request_duration', None)
+        is_half = bool(getattr(leave, 'request_unit_half', False) or duration in ('am', 'pm'))
+        period = getattr(leave, 'request_date_from_period', None) or (duration if duration in ('am', 'pm') else None)
         return {
             'id': leave.id,
             'employee_id': leave.employee_id.id,
             'employee_name': leave.employee_id.name,
-            'holiday_status_id': leave.holiday_status_id.id,
-            'holiday_status_name': leave.holiday_status_id.name,
+            'holiday_status_id': leave_type.id if leave_type else 0,
+            'holiday_status_name': leave_type.name if leave_type else '',
             'request_date_from': leave.request_date_from.isoformat() if leave.request_date_from else None,
             'request_date_to': leave.request_date_to.isoformat() if leave.request_date_to else None,
             'number_of_days': float(leave.number_of_days or 0.0),
-            'request_unit_half': bool(leave.request_unit_half),
-            'request_date_from_period': leave.request_date_from_period or None,
+            'request_unit_half': is_half,
+            'request_date_from_period': period,
             'description': leave.name or '',
             'state': leave.state,
             'state_label': state_labels.get(leave.state, leave.state),
@@ -2580,9 +2609,15 @@ class RepresentativesAPIController(http.Controller):
             return self._json_response(error='Time Off module is not installed.', status=501)
 
         try:
-            leave_type_model = request.env['hr.leave']._fields['holiday_status_id'].comodel_name
+            Leave = request.env['hr.leave']
+            type_field = self._leave_type_field(Leave)
+            leave_type_model = Leave._fields[type_field].comodel_name
             LeaveType = request.env[leave_type_model].sudo()
-            domain = [('active', '=', True)] if 'active' in LeaveType._fields else []
+            domain = []
+            if 'active' in LeaveType._fields:
+                domain.append(('active', '=', True))
+            if 'time_off_selectable' in LeaveType._fields:
+                domain.append(('time_off_selectable', '=', True))
             if auth_emp.company_id and 'company_id' in LeaveType._fields:
                 domain = ['|', ('company_id', '=', False), ('company_id', '=', auth_emp.company_id.id)] + domain
             order = 'sequence asc, id asc' if 'sequence' in LeaveType._fields else 'id asc'
@@ -2636,16 +2671,21 @@ class RepresentativesAPIController(http.Controller):
         if not holiday_status_id or not date_from:
             return self._json_response(error='Missing holiday_status_id or request_date_from', status=400)
 
+        type_field = self._leave_type_field(Leave)
         leave_vals = {
             'employee_id': auth_emp.id,
-            'holiday_status_id': int(holiday_status_id),
+            type_field: int(holiday_status_id),
             'request_date_from': date_from,
             'request_date_to': date_to,
             'name': payload.get('description') or payload.get('name') or '',
         }
         if payload.get('request_unit_half'):
-            leave_vals['request_unit_half'] = True
-            leave_vals['request_date_from_period'] = payload.get('request_date_from_period') or 'am'
+            period = payload.get('request_date_from_period') or 'am'
+            if 'request_duration' in Leave._fields:
+                leave_vals['request_duration'] = period
+            elif 'request_unit_half' in Leave._fields:
+                leave_vals['request_unit_half'] = True
+                leave_vals['request_date_from_period'] = period
 
         try:
             with request.env.cr.savepoint():
