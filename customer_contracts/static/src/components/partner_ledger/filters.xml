@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<templates>
+    <t t-name="customer_contracts.PartnerLedgerFilters" t-inherit="account_reports.AccountReportFiltersCustomizable">
+        <xpath expr="//div[@id='filter_partner']" position="after">
+            <t t-if="'sub_partner_ids' in this.controller.cachedFilterOptions()">
+                <div id="filter_sub_partner" class="filter_sub_partner">
+                    <t t-call="customer_contracts.PartnerLedgerFilterSubPartner"/>
+                </div>
+            </t>
+            <t t-if="'customer_branch_ids' in this.controller.cachedFilterOptions()">
+                <div id="filter_customer_branch" class="filter_customer_branch">
+                    <t t-call="customer_contracts.PartnerLedgerFilterCustomerBranch"/>
+                </div>
+            </t>
+        </xpath>
+    </t>
+
+    <t t-name="customer_contracts.PartnerLedgerFilterSubPartner">
+        <Dropdown menuClass="'account_report_filter partner customer_contracts_filter'">
+            <button class="btn btn-secondary">
+                <i class="oi me-1" data-icon="group"/>
+                <t t-out="this.selectedSubPartnerFilters"/>
+            </button>
+
+            <t t-set-slot="content">
+                <div class="dropdown-item gap-2 align-items-center">
+                    <label>العميل الفرعي</label>
+                    <MultiRecordSelector
+                        t-props="this.getMultiRecordSelectorProps('res.partner', 'sub_partner_ids')"
+                        domain="this.subPartnerDomain"
+                        fieldString="'العميل الفرعي / Contact'"
+                    />
+                </div>
+            </t>
+        </Dropdown>
+    </t>
+
+    <t t-name="customer_contracts.PartnerLedgerFilterCustomerBranch">
+        <Dropdown menuClass="'account_report_filter partner customer_contracts_filter'">
+            <button class="btn btn-secondary">
+                <i class="oi me-1" data-icon="home"/>
+                <t t-out="this.selectedCustomerBranchFilters"/>
+            </button>
+
+            <t t-set-slot="content">
+                <div class="dropdown-item gap-2 align-items-center">
+                    <label>الفرع / المنفذ</label>
+                    <MultiRecordSelector
+                        t-props="this.getMultiRecordSelectorProps('customer.branch', 'customer_branch_ids')"
+                        domain="this.customerBranchDomain"
+                        fieldString="'الفرع / المنفذ'"
+                    />
+                </div>
+            </t>
+        </Dropdown>
+    </t>
+</templates>

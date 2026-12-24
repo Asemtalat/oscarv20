@@ -32,4 +32,19 @@
         <field name="formula">_report_engine_partner_ledger_report</field>
         <field name="subformula">customer_branch_name</field>
     </record>
+
+    <template id="pdf_export_filters_inherit_customer_contracts" inherit_id="account_reports.pdf_export_filters">
+        <xpath expr="//t[@t-if=&quot;options.get('partner_categories') != None&quot;]" position="after">
+            <t t-if="options.get('selected_sub_partner_ids')">
+                <div class="row">
+                    <div>العميل الفرعي / Contact: <span t-out="', '.join(options['selected_sub_partner_ids'])" class="o_text_muted"/></div>
+                </div>
+            </t>
+            <t t-if="options.get('selected_customer_branch_ids')">
+                <div class="row">
+                    <div>الفرع / المنفذ: <span t-out="', '.join(options['selected_customer_branch_ids'])" class="o_text_muted"/></div>
+                </div>
+            </t>
+        </xpath>
+    </template>
 </odoo>

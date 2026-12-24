@@ -1,0 +1,16 @@
+.account_report_filter.customer_contracts_filter {
+    min-width: 300px;
+
+    .dropdown-item {
+        label {
+            width: auto;
+            white-space: nowrap;
+            margin-bottom: 0;
+        }
+
+        .o_multi_record_selector {
+            min-width: 180px;
+            flex-grow: 1;
+        }
+    }
+}

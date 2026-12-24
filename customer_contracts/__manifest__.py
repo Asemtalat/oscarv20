@@ -8,6 +8,7 @@
     'depends': [
         'sale',
         'account_accountant',
+        'account_reports',
         'analytic',
     ],
     'data': [
@@ -38,6 +39,7 @@
     'assets': {
         'web.assets_backend': [
             'customer_contracts/static/src/scss/contract_reconcile_wizard.scss',
+            'customer_contracts/static/src/components/partner_ledger/**/*',
         ],
     },
     'installable': True,
